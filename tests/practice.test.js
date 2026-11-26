@@ -164,3 +164,22 @@ test('production output is self-contained and includes reference sheet and sampl
   assert.ok(existsSync('dist/assets/sounds/LICENSE'));
   for(const sound of ['kick','snare','hihat'])assert.ok(readFileSync(`dist/assets/sounds/${sound}.wav`).length>1000);
 });
+test('the PWA launches under the deployment subdirectory and caches the assets needed offline',()=>{
+  const manifest=JSON.parse(readFileSync('dist/manifest.webmanifest','utf8'));
+  const location=new URL('https://example.test/bata/manifest.webmanifest');
+  assert.equal(new URL(manifest.start_url,location).pathname,'/bata/');
+  assert.equal(new URL(manifest.scope,location).pathname,'/bata/');
+  assert.equal(manifest.display,'standalone');
+  const worker=readFileSync('dist/sw.js','utf8');
+  const files=JSON.parse(worker.match(/^const FILES = (.+);$/m)[1]);
+  const required=[
+    'index.html','style.css','manifest.webmanifest','js/app.js','js/model.js',
+    'assets/sounds/kick.wav','assets/sounds/snare.wav','assets/sounds/hihat.wav',
+    'assets/original-sheet.png','assets/ejercicios-de-lectura-i.pdf',
+    ...manifest.icons.map(icon=>icon.src.replace(/^\.\//,'')),
+  ];
+  for(const path of required) {
+    assert.ok(files.includes(path),path);
+    assert.ok(existsSync(`dist/${path}`),path);
+  }
+});

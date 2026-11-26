@@ -1,0 +1,15 @@
+{
+  "id": "./",
+  "name": "Bata",
+  "short_name": "Bata",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#f5f4ef",
+  "background_color": "#f5f4ef",
+  "icons": [
+    {"src": "./assets/icons/bata-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "./assets/icons/bata-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "./assets/icons/bata-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

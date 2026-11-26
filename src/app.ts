@@ -279,3 +279,9 @@ function applyLocale() {
   message(statusMessage.key,statusMessage.params,statusMessage.error);
 }
 $<HTMLSelectElement>('language').onchange=()=>{setLocale($<HTMLSelectElement>('language').value as Locale);applyLocale();};
+
+if (window.isSecureContext && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register(new URL('../sw.js',import.meta.url)).catch(error=>{
+    console.warn('Bata could not prepare offline access.',error);
+  });
+}

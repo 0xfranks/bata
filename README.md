@@ -29,6 +29,12 @@ One-time repository setup: open **Settings → Pages → Build and deployment**,
 
 The deployment uses relative asset paths, so JavaScript, samples, and the reference PDF work under `/bata/`. GitHub Actions publishes only the generated `dist/` directory.
 
+## Install and practice offline
+
+Open Bata over HTTPS and use your browser’s install option. On iPhone or iPad, use Safari’s **Share → Add to Home Screen** and enable **Open as Web App** if shown. Local testing also works on `http://localhost`.
+
+Open the installed app once while online so Bata can save the exercises, sounds, and reference sheet for offline practice. Custom grooves stay in local storage. When a new version downloads, close all open Bata tabs or app windows and reopen Bata to use it.
+
 ## Practice
 
 - A–J reproduce the supplied *Ejercicios de Lectura I — Bombo y Tambor*. Each line on the sheet is four repetitions of one bar. The player shows that bar and loops it. A uses quarter-note hi-hat; B–J use eighths. Snare stays on 2 and 4.
