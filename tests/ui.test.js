@@ -25,6 +25,33 @@ function setup() {
 }
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 
+test('Lectura II is in the exercise navigation and its grooves can be saved as copies',async()=>{
+  const {dom,byId,change,boot}=setup();
+  try {
+    await boot();
+    assert.deepEqual([...byId('reading-ii-cells').children].map(button=>button.textContent),['B','C','D']);
+    assert.deepEqual([...byId('reading-ii-combinations').children].map(button=>button.textContent),['1','2','3']);
+    byId('exercise-list').lastElementChild.click();
+    byId('next').click();
+    assert.equal(byId('pattern-name').textContent,'Cell B');
+    assert.equal(byId('collection-label').textContent,'EJERCICIOS DE LECTURA II');
+    assert.equal(byId('reading-ii-cells').firstElementChild.getAttribute('aria-pressed'),'true');
+    byId('reading-ii-combinations').lastElementChild.click();
+    byId('language').value='es-AR';change('language');
+    assert.equal(byId('pattern-name').textContent,'Combinación 3');
+    assert.match(byId('pattern-description').textContent,/B C D A/);
+    assert.equal(document.querySelectorAll('.notation-bar').length,4);
+    assert.equal(byId('edit').textContent,'Editar una copia');
+    byId('edit').click();
+    assert.equal(byId('resolution').value,'1');
+    byId('save').click();
+    assert.equal(byId('pattern-name').textContent,'Variación de Combinación 3');
+    assert.equal(byId('custom-list').children.length,1);
+    byId('previous').click();
+    assert.equal(byId('pattern-name').textContent,'Combinación 3');
+  }finally{dom.window.close();}
+});
+
 test('exercise navigation, multi-bar editing, storage, tempo, import, and deletion work together',async()=>{
   const {dom,byId,change,boot}=setup();
   try {

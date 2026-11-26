@@ -1,5 +1,4 @@
 // A percussion staff: hi-hat crosses above, snare in the middle, kick below.
-// Each quarter is split only as far as its notes require (quarter/eighth/sixteenth).
 import {INSTRUMENTS, type Pattern, type Instrument} from './model.js';
 import {t} from './i18n.js';
 const head = (x: number,y: number,cross=false) => cross
@@ -11,6 +10,8 @@ function rest(x: number,y: number,duration: number) {
 }
 export function renderBar(pattern: Pattern,bar=0) {
   const offset=bar*16, x=(step: number)=>82+step*25;
+  const hasNotes = (track: Instrument) => pattern.tracks[track].slice(offset,offset+16).some(Boolean);
+  const snareOnly = hasNotes('snare') && !hasNotes('hihat') && !hasNotes('kick');
   const description = INSTRUMENTS.map(track => {
     const beats = pattern.tracks[track].slice(offset,offset+16).flatMap((value,step) => {
       const subdivision = ['', ' e', ' &', ' a'][step%4];
@@ -26,36 +27,51 @@ export function renderBar(pattern: Pattern,bar=0) {
   svg+='<g fill="currentColor" stroke="none" font-family="Georgia,serif" font-size="25" font-weight="bold"><text x="48" y="83">4</text><text x="48" y="105">4</text></g>';
   for (let beat=0;beat<4;beat++) {
     // Separate upper (hat/snare) and lower (kick) voices preserve overlapping notes.
-    for (const lower of [false,true]) {
+    for (const lower of snareOnly ? [false] : [false,true]) {
       const tracks: Instrument[] = lower ? ['kick'] : ['hihat','snare'];
-      const hits = Array.from({length:4},(_,i)=>beat*4+i).filter(s=>tracks.some(t=>pattern.tracks[t][offset+s]));
-      const duration = hits.some(s=>s%2) ? 1 : hits.some(s=>s%4) ? 2 : 4;
-      const stems: {x:number;end:number;s:number}[]=[];
-      for (let s=beat*4;s<beat*4+4;s+=duration) {
+      const start=beat*4, endStep=start+4;
+      const hits = Array.from({length:4},(_,i)=>start+i).filter(s=>tracks.some(t=>pattern.tracks[t][offset+s]));
+      const subdivision = hits.some(s=>s%2) ? 1 : hits.some(s=>s%4) ? 2 : 4;
+      // A snare cell with three hits starting on the beat fills it with one
+      // eighth and two sixteenths. The eighth can start between subdivisions.
+      const mixedCell = snareOnly && hits.length===3 && hits[0]===start;
+      const stems: {x:number;end:number;s:number;duration:number}[]=[];
+      for (let s=start; s<endStep;) {
+        const nextHit = mixedCell ? (hits.find(hit=>hit>s) ?? endStep) : s+subdivision;
+        const duration = nextHit-s;
         const active=tracks.filter(t=>pattern.tracks[t][offset+s]);
-        if (!active.length) {svg+=rest(x(s),lower?133:78,duration);continue;}
+        if (!active.length) {
+          svg+=rest(x(s),lower?133:78,duration);
+          s=nextHit;
+          continue;
+        }
         const ys=active.map(t=>t==='hihat'?56:t==='snare'?86:101);
         for (let j=0;j<active.length;j++) {
           svg+=`<g data-instrument="${active[j]}" data-step="${offset+s}" data-accent="${pattern.tracks[active[j]][offset+s]===2}">${head(x(s),ys[j],active[j]==='hihat')}</g>`;
           if(pattern.tracks[active[j]][offset+s]===2) svg+=`<path d="M${x(s)-4},${lower?161:18}l8,3 -8,3" fill="none"/>`;
         }
-        const sx=x(s)+(lower?-5:5), end=lower?151:29;
+        const sx=x(s)+(lower?-5:5), end=lower?151:snareOnly?48:29;
         svg+=`<path d="M${sx},${lower?Math.min(...ys):Math.max(...ys)}V${end}"/>`;
-        stems.push({x:sx,end,s});
+        stems.push({x:sx,end,s,duration});
+        s=nextHit;
       }
-      if (duration<4) {
-        for (const stem of stems) {
-          const next=stems.find(other=>other.s===stem.s+duration);
-          const previous=stems.find(other=>other.s===stem.s-duration);
-          if(next) {
-            svg+=`<path d="M${stem.x},${stem.end}H${next.x}" stroke-width="4"/>`;
-            if(duration===1) svg+=`<path d="M${stem.x},${stem.end+(lower?-7:7)}H${next.x}" stroke-width="3"/>`;
-          } else if(!previous) {
-            const direction = lower ? -1 : 1;
-            const flag = (y: number) => `<path data-flag-direction="${lower?'up':'down'}" d="M${stem.x},${y}c12,${5*direction} 15,${12*direction} 8,${22*direction}" fill="none"/>`;
-            svg+=flag(stem.end);
-            if(duration===1) svg+=flag(stem.end+7*direction);
+      for (const [index,stem] of stems.entries()) {
+        if(stem.duration===4) continue;
+        const before=stems[index-1], after=stems[index+1];
+        const previous=before && before.s+before.duration===stem.s ? before : undefined;
+        const next=after?.s===stem.s+stem.duration ? after : undefined;
+        const direction = lower ? -1 : 1;
+        const secondBeam = stem.end+7*direction;
+        if(next) svg+=`<path d="M${stem.x},${stem.end}H${next.x}" stroke-width="4"/>`;
+        if(next || previous) {
+          if(stem.duration===1 && (next?.duration===1 || previous?.duration!==1)) {
+            const end=next?.duration===1 ? next.x : stem.x+(next?10:-10);
+            svg+=`<path d="M${stem.x},${secondBeam}H${end}" stroke-width="3"/>`;
           }
+        } else {
+          const flag = (y: number) => `<path data-flag-direction="${lower?'up':'down'}" d="M${stem.x},${y}c12,${5*direction} 15,${12*direction} 8,${22*direction}" fill="none"/>`;
+          svg+=flag(stem.end);
+          if(stem.duration===1) svg+=flag(secondBeam);
         }
       }
     }

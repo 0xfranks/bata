@@ -3,6 +3,7 @@ export type Instrument = 'hihat' | 'snare' | 'kick';
 export type Sound = Instrument | 'click';
 export interface Pattern {
   id: string; name: string; description: string; letter?: string; bars: number; bpm: number;
+  readingII?: {kind: 'cell' | 'combination'; label: string; cells: string};
   tracks: Record<Instrument, number[]>;
 }
 export interface Hit { instrument: Sound; velocity: number }
@@ -15,6 +16,35 @@ export const EXERCISES: Pattern[] = KICKS.map((kicks, i) => ({
   tracks: Object.fromEntries(INSTRUMENTS.map(track => [track, Array.from({length:16}, (_,step) =>
     +(track === 'kick' ? kicks.includes(step) : track === 'snare' ? [4,12].includes(step) : step % (i ? 2 : 4) === 0))])) as Pattern['tracks']
 }));
+
+// One rhythmic cell per quarter note, on the same sixteenth-note grid as Lectura I.
+const rhythmCells = {
+  A: [1,1,1,1],
+  B: [1,0,1,1],
+  C: [1,1,1,0],
+  D: [1,1,0,1],
+};
+function readingIIExercise(kind: 'cell' | 'combination', label: string, beats: (keyof typeof rhythmCells)[]): Pattern {
+  const cells = beats.join(' ');
+  const bar = beats.flatMap(cell => rhythmCells[cell]);
+  const bars = 4;
+  return {
+    id: `reading-ii-${kind}-${label.toLowerCase()}`,
+    name: en[`readingII.${kind}.name`].replace('{label}',label),
+    description: en[`readingII.${kind}.description`].replace('{label}',label).replace('{cells}',cells),
+    readingII: {kind,label,cells},
+    bars, bpm: 80,
+    tracks: {hihat:Array(bars*16).fill(0),snare:Array.from({length:bars},()=>bar).flat(),kick:Array(bars*16).fill(0)},
+  };
+}
+export const READING_II_CELLS = (['B','C','D'] as const).map(cell =>
+  readingIIExercise('cell',cell,[cell,cell,cell,cell]));
+export const READING_II_COMBINATIONS = ([
+  ['B','B','C','C'],
+  ['D','D','C','C'],
+  ['B','C','D','A'],
+] as const).map((beats,i) => readingIIExercise('combination',String(i+1),[...beats]));
+
 export function clone<T>(value: T): T { return JSON.parse(JSON.stringify(value)); }
 export function validatePattern(input: unknown): Pattern {
   const value = input as Partial<Pattern> | null;

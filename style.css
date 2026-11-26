@@ -3,6 +3,12 @@
 @media(max-width:760px){.site-header{height:76px;padding:0 20px}.brand{gap:13px;font-size:26px}.brand span{font-size:11px}main{grid-template-columns:1fr;gap:20px;margin:22px auto;padding:0 20px}.library{padding:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}.library>h2{margin:0}.library>.small{margin:0}.exercise-list{flex-basis:100%;display:grid;grid-template-columns:repeat(10,1fr);gap:5px;margin:7px 0 0}.exercise-list button{min-height:36px}.custom-heading{margin-top:8px}.custom-heading h2{font-size:12px}.custom-heading .text-button{min-height:34px}.library #empty-custom{display:none}#custom-list{display:flex;flex-wrap:wrap;gap:5px}.custom-item{width:auto;margin:0;max-width:180px;min-height:34px;padding:6px 10px;font-size:11px}.score-panel{padding:20px 18px 15px}.score{margin:10px -8px 12px}.eyebrow{font-size:9px}h1{font-size:27px}.description{font-size:12px}.score-key{gap:9px;font-size:9px}.score-key span:last-child{display:none}.tempo{gap:8px;flex-wrap:wrap}.tempo>input[type=range]{flex-basis:100%;margin:12px 2px 0;min-height:24px}.tempo-number{gap:7px}.tempo .quiet{margin-left:auto}.transport{padding-top:20px}.transport-top{gap:15px}.play{width:112px}.beat-lights{gap:6px}.beat-lights span{width:26px;height:26px}#position{font-size:10px}.transport-options{gap:6px 17px;justify-content:space-between}.transport-options label{font-size:11px}.keyboard-tip{display:none}.editor{padding:16px 12px}.editor-fields{gap:8px}.grid-row{gap:3px;grid-template-columns:48px repeat(var(--columns),minmax(0,1fr))}.grid-row.sixteenths{gap:2px}.grid-row.sixteenths .cell{min-height:32px;font-size:9px}.grid-row .instrument{font-size:10px}.mixer-controls{gap:14px;grid-template-columns:1fr}.score-key{padding-top:10px}}
 @media(prefers-reduced-motion:no-preference){button{transition:background .12s}.beat-lights span{transition:background .06s}}
 
+.reading-ii{flex-basis:100%;margin:0 0 24px}
+.reading-ii h3{font-weight:650;margin:0 0 8px}
+.reading-ii p{margin:0}
+.reading-ii .exercise-list{grid-template-columns:repeat(3,minmax(0,1fr));margin:6px 0 10px}
+@media(max-width:760px){.reading-ii{margin:8px 0 0}.reading-ii .exercise-list{margin-bottom:8px}}
+
 .grid-bar{overflow-x:auto;padding:2px 2px 5px}.grid-bar.sixteenths .grid-row{min-width:600px}
 
 @media(max-width:380px){.transport-top{flex-wrap:wrap;gap:12px}#position{margin-left:0}.score-key{gap:8px}}

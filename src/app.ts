@@ -1,5 +1,5 @@
 import {t, soundName, plural, getLocale, initializeLocale, setLocale, LocalizedError, GLOSSARY, type MessageKey, type TranslationParams, type Locale} from './i18n.js';
-import {EXERCISES, INSTRUMENTS, clone, validatePattern, readCollection, type Pattern, type Instrument, type Sound} from './model.js';
+import {EXERCISES, READING_II_CELLS, READING_II_COMBINATIONS, INSTRUMENTS, clone, validatePattern, readCollection, type Pattern, type Instrument, type Sound} from './model.js';
 import {DrumPlayer} from './audio.js';
 import {renderBar} from './notation.js';
 
@@ -21,8 +21,23 @@ const failure = (error: unknown) => {
   else if(error instanceof Error && ['QuotaExceededError','SecurityError'].includes(error.name))message('error.storage',{},true);
   else message('error.generic',{},true);
 };
-const patternName = (pattern: Pattern) => pattern.letter?t('exercise.name',{letter:pattern.letter}):pattern.name;
-const patternDescription = (pattern: Pattern) => pattern.letter?t(`exercise.${pattern.letter}` as MessageKey):t('pattern.custom');
+const exerciseLists = [
+  ['exercise-list',EXERCISES],
+  ['reading-ii-cells',READING_II_CELLS],
+  ['reading-ii-combinations',READING_II_COMBINATIONS],
+] as const;
+const exercises = exerciseLists.flatMap(([,patterns])=>patterns);
+const isExercise = (pattern: Pattern) => Boolean(pattern.letter || pattern.readingII);
+function patternName(pattern: Pattern) {
+  const {letter,readingII} = pattern;
+  if(readingII) return t(`readingII.${readingII.kind}.name`,{label:readingII.label});
+  return letter?t('exercise.name',{letter}):pattern.name;
+}
+function patternDescription(pattern: Pattern) {
+  const {letter,readingII} = pattern;
+  if(readingII) return t(`readingII.${readingII.kind}.description`,{label:readingII.label,cells:readingII.cells});
+  return letter?t(`exercise.${letter}` as MessageKey):t('pattern.custom');
+}
 
 // randomUUID requires HTTPS; getRandomValues also works on a phone over LAN HTTP.
 const uid = () => `custom-${crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint32Array(4)),n=>n.toString(16)).join('-')}`;
@@ -31,11 +46,13 @@ function saveCollection(patterns: Pattern[]) {
   custom=patterns; renderLibrary();
 }
 function renderLibrary() {
-  $('exercise-list').replaceChildren(...EXERCISES.map(pattern => {
-    const item=document.createElement('button'); item.textContent=pattern.letter!;
-    item.setAttribute('aria-label',`${patternName(pattern)}: ${patternDescription(pattern)}`);
-    item.setAttribute('aria-pressed',String(pattern.id===selected.id)); item.onclick=()=>select(pattern); return item;
-  }));
+  for(const [id,patterns] of exerciseLists) {
+    $(id).replaceChildren(...patterns.map(pattern => {
+      const item=document.createElement('button'); item.textContent=pattern.letter ?? pattern.readingII!.label;
+      item.setAttribute('aria-label',`${patternName(pattern)}: ${patternDescription(pattern)}`);
+      item.setAttribute('aria-pressed',String(pattern.id===selected.id)); item.onclick=()=>select(pattern); return item;
+    }));
+  }
   $('custom-list').replaceChildren(...custom.map(pattern=> {
     const item=document.createElement('button'); item.className='custom-item'; item.textContent=pattern.name;
     item.setAttribute('aria-pressed',String(pattern.id===selected.id)); item.onclick=()=>select(pattern); return item;
@@ -48,7 +65,7 @@ function renderScore(pattern: Pattern) {
 function renderPattern(pattern: Pattern, isDraft=false) {
   $('pattern-name').textContent=isDraft ? input('groove-name').value.trim() || t('pattern.untitled') : patternName(pattern);
   $('pattern-description').textContent=isDraft ? t('pattern.draftDescription') : patternDescription(pattern);
-  $('collection-label').textContent=t(isDraft?'collection.draft':pattern.letter?'collection.source':'collection.custom');
+  $('collection-label').textContent=t(isDraft?'collection.draft':pattern.readingII?'readingII.collection':pattern.letter?'collection.source':'collection.custom');
   $('bar-label').textContent=t(plural('pattern.bars.one','pattern.bars.other',pattern.bars),{count:pattern.bars});
   renderScore(pattern);
 }
@@ -63,9 +80,10 @@ function stop() {
 }
 function select(pattern: Pattern) {
   stop(); selected=pattern; draft=null; $('editor').hidden=true;
-  button('edit').textContent=t(pattern.letter?'action.editCopy':'action.edit');
-  if(!pattern.letter) setTempo(pattern.bpm);
-  renderPattern(pattern); renderLibrary(); message(pattern.letter?'status.source':'status.custom');
+  button('edit').textContent=t(isExercise(pattern)?'action.editCopy':'action.edit');
+  if(!isExercise(pattern)) setTempo(pattern.bpm);
+  renderPattern(pattern); renderLibrary();
+  message(pattern.readingII?'readingII.status':pattern.letter?'status.source':'status.custom');
 }
 function setTempo(value: number) {
   const bpm=Math.max(30,Math.min(240,Math.round(Number.isFinite(value)?value:80)));
@@ -102,7 +120,7 @@ button('tap').onclick=()=> {
 input('metronome').onchange=()=>player.metronome=input('click-only').checked||input('metronome').checked;
 input('click-only').onchange=()=>{player.drums=!input('click-only').checked;player.metronome=input('click-only').checked||input('metronome').checked;};
 input('loop').onchange=()=>player.loop=input('loop').checked;
-const allPatterns=()=>[...EXERCISES,...custom];
+const allPatterns=()=>[...exercises,...custom];
 for(const [id,delta] of [['previous',-1],['next',1]] as const) button(id).onclick=()=>{
   const all=allPatterns(), index=all.findIndex(p=>p.id===selected.id); select(all[(index+delta+all.length)%all.length]);
 };
@@ -130,7 +148,10 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&(player.ru
 
 function openEditor(blank=false) {
   stop(); draft=blank ? {id:uid(),name:t('pattern.new'),description:t('pattern.custom'),bars:1,bpm:player.bpm,tracks:{hihat:Array(16).fill(0),snare:Array(16).fill(0),kick:Array(16).fill(0)}} : clone(selected);
-  if(draft.letter) {draft.id=uid();draft.name=t('pattern.variation',{name:patternName(draft)});delete draft.letter;}
+  if(isExercise(draft)) {
+    draft.id=uid();draft.name=t('pattern.variation',{name:patternName(draft)});
+    delete draft.letter;delete draft.readingII;
+  }
   input('groove-name').value=draft.name;
   $<HTMLSelectElement>('bars').value=String(draft.bars);
   resolution=INSTRUMENTS.some(t=>draft!.tracks[t].some((v,i)=>i%2&&v))?1:2;
@@ -251,7 +272,7 @@ function applyLocale() {
     });
   }
   $<HTMLSelectElement>('language').value=getLocale();
-  button('edit').textContent=t(selected.letter?'action.editCopy':'action.edit');
+  button('edit').textContent=t(isExercise(selected)?'action.editCopy':'action.edit');
   renderLibrary();renderMixer();
   if(draft)renderGrid();else renderPattern(selected);
   renderTransport();renderPosition();

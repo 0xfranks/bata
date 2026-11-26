@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
-import {EXERCISES,validatePattern,readCollection,clone,stepEvents,stepDuration} from '../dist/js/model.js';
+import {EXERCISES,READING_II_CELLS,READING_II_COMBINATIONS,validatePattern,readCollection,clone,stepEvents,stepDuration} from '../dist/js/model.js';
 import {renderBar} from '../dist/js/notation.js';
 import {DrumPlayer} from '../dist/js/audio.js';
 
@@ -14,6 +14,31 @@ test('all ten transcriptions match the kick placements on the supplied sheet',()
     assert.equal(p.tracks.hihat.filter(Boolean).length,i===0?4:8);
     assert.doesNotThrow(()=>validatePattern(p));
     assert.ok(renderBar(p).includes('<svg'));
+  });
+});
+test('Lectura II has all six four-bar snare rhythms with the printed note values',()=>{
+  const expected = [
+    [[0,2,3,4,6,7,8,10,11,12,14,15],[25,25,25,25]],
+    [[0,1,2,4,5,6,8,9,10,12,13,14],[25,25,25,25]],
+    [[0,1,3,4,5,7,8,9,11,12,13,15],[10,-10,10,-10,10,-10,10,-10]],
+    [[0,2,3,4,6,7,8,9,10,12,13,14],[25,25,25,25]],
+    [[0,1,3,4,5,7,8,9,10,12,13,14],[10,-10,10,-10,25,25]],
+    [[0,2,3,4,5,6,8,9,11,12,13,14,15],[25,25,10,-10,25,25,25]],
+  ];
+  const patterns = [...READING_II_CELLS,...READING_II_COMBINATIONS];
+  assert.equal(patterns.length,expected.length);
+  patterns.forEach((pattern,i)=>{
+    const [hits,beams]=expected[i];
+    assert.equal(pattern.bars,4);
+    assert.doesNotThrow(()=>validatePattern(pattern));
+    for(let bar=0;bar<pattern.bars;bar++) {
+      const events=Array.from({length:16},(_,step)=>stepEvents(pattern,bar*16+step,{metronome:false}));
+      assert.deepEqual(events,Array.from({length:16},(_,step)=>hits.includes(step)?[{instrument:'snare',velocity:1}]:[]));
+      const svg=renderBar(pattern,bar);
+      const secondaryBeams=[...svg.matchAll(/<path d="M(\d+),\d+H(\d+)" stroke-width="3"/g)];
+      assert.deepEqual(secondaryBeams.map(([,from,to])=>Number(to)-Number(from)),beams);
+      assert.doesNotMatch(svg,/<circle|data-flag-direction/);
+    }
   });
 });
 test('imports round-trip accents and four-bar sixteenths; reject malformed patterns',()=>{
@@ -122,7 +147,7 @@ test('notation contains exactly the played notes, including custom accents in la
   const custom=clone(EXERCISES[0]);custom.bars=2;
   custom.tracks={hihat:Array(32).fill(0),snare:Array(32).fill(0),kick:Array(32).fill(0)};
   custom.tracks.hihat[17]=2;custom.tracks.snare[20]=1;custom.tracks.kick[23]=2;
-  for(const pattern of [...EXERCISES,custom]) {
+  for(const pattern of [...EXERCISES,...READING_II_CELLS,...READING_II_COMBINATIONS,custom]) {
     for(let bar=0;bar<pattern.bars;bar++) {
       const svg=renderBar(pattern,bar);
       const expected=Object.entries(pattern.tracks).flatMap(([track,steps])=>steps.flatMap((value,step)=>value&&Math.floor(step/16)===bar?[`${track}:${step}:${value===2}`]:[])).sort();
