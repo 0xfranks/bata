@@ -167,7 +167,9 @@ test('production output is self-contained and includes reference sheet and sampl
 test('the PWA launches under the deployment subdirectory and caches the assets needed offline',()=>{
   const manifest=JSON.parse(readFileSync('dist/manifest.webmanifest','utf8'));
   const location=new URL('https://example.test/bata/manifest.webmanifest');
-  assert.equal(new URL(manifest.start_url,location).pathname,'/bata/');
+  const start=new URL(manifest.start_url,location);
+  assert.equal(start.pathname,'/bata/');
+  assert.equal(new URL(manifest.id??start.href,start.origin).pathname,'/bata/');
   assert.equal(new URL(manifest.scope,location).pathname,'/bata/');
   assert.equal(manifest.display,'standalone');
   const worker=readFileSync('dist/sw.js','utf8');
