@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="en">
+<html lang="es-AR">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f5f4ef">
-  <meta name="description" content="Read, listen to, and practice drum grooves at your own pace.">
-  <title>Bata · Drum practice</title>
+  <meta name="description" content="Leé, escuchá y practicá ritmos de batería a tu propio tempo.">
+  <title>Bata · Práctica de batería</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/bata-192.png">
   <link rel="apple-touch-icon" href="./assets/icons/bata-180.png">
@@ -13,7 +13,7 @@
   <script type="module" src="./js/app.js"></script>
 </head>
 <body>
-  <header class="site-header"><a href="./" class="brand">bata<span data-i18n="app.subtitle">Drum practice</span></a><div class="header-actions"><label class="language-picker"><span class="sr-only" data-i18n="language.label">Language / Idioma</span><select id="language"><option value="en" lang="en">English</option><option value="es-AR" lang="es-AR">Español</option></select></label><button id="new-groove" class="quiet" data-i18n="action.create">+ Create groove</button></div></header>
+  <header class="site-header"><a href="./" class="brand">bata<span data-i18n="app.subtitle">Drum practice</span></a><div class="header-actions"><label class="language-picker"><span class="sr-only" data-i18n="language.label">Language / Idioma</span><select id="language"><option value="en" lang="en">English</option><option value="es-AR" lang="es-AR" selected>Español</option></select></label><button id="new-groove" class="quiet" data-i18n="action.create">+ Create groove</button></div></header>
   <main>
     <aside class="library" aria-label="Exercise library" data-i18n-aria="library.label">
       <h2 data-i18n="library.exercises">Exercises</h2><p class="small">Lectura I</p>
@@ -42,7 +42,7 @@
       <section class="transport" aria-label="Playback controls" data-i18n-aria="transport.label">
         <div class="transport-top"><button id="play" class="primary play">▶ Play</button><div id="beat-lights" class="beat-lights" aria-label="Beat indicator" data-i18n-aria="transport.beats"><span>1</span><span>2</span><span>3</span><span>4</span></div><span id="position" class="small">Ready</span></div>
         <div class="tempo"><label for="bpm" data-i18n="tempo.label">Tempo</label><div class="tempo-number"><button id="slower" aria-label="Decrease tempo by 5" data-i18n-aria="tempo.slower">−</button><input id="bpm" type="number" min="30" max="240" value="80" inputmode="numeric" aria-label="Tempo in beats per minute" data-i18n-aria="tempo.input"><span data-i18n="tempo.bpm">BPM</span><button id="faster" aria-label="Increase tempo by 5" data-i18n-aria="tempo.faster">+</button></div><button id="tap" class="quiet" data-i18n="tempo.tap">Tap tempo</button><input id="tempo-slider" type="range" min="30" max="240" value="80" aria-label="Tempo slider" data-i18n-aria="tempo.slider"></div>
-        <div class="transport-options"><label><input id="metronome" type="checkbox" checked> <span data-i18n="transport.metronome">Metronome</span></label><label><input id="count-in" type="checkbox" checked> <span data-i18n="transport.countIn">Count in</span></label><label><input id="loop" type="checkbox" checked> <span data-i18n="transport.loop">Loop</span></label><label><input id="click-only" type="checkbox"> <span data-i18n="transport.clickOnly">Click only</span></label></div>
+        <div class="transport-options"><label><input id="metronome" type="checkbox"> <span data-i18n="transport.metronome">Metronome</span></label><label><input id="count-in" type="checkbox"> <span data-i18n="transport.countIn">Count in</span></label><label><input id="loop" type="checkbox" checked> <span data-i18n="transport.loop">Loop</span></label><label><input id="click-only" type="checkbox"> <span data-i18n="transport.clickOnly">Click only</span></label></div>
         <p id="status" class="status" role="status">Start at 80 BPM. Keep the hi-hat even.</p>
       </section>
 

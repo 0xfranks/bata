@@ -11,6 +11,8 @@ const html=readFileSync(new URL('../dist/index.html',import.meta.url),'utf8');
 let run=0;
 function setup() {
   const dom=new JSDOM(html,{url:'http://localhost:8000/',pretendToBeVisual:true});
+  // Most tests exercise the English UI; the Spanish first-visit default has its own test.
+  dom.window.localStorage.setItem('bata.locale.v1','en');
   for(const key of ['window','document','HTMLElement','HTMLInputElement','localStorage'])globalThis[key]=dom.window[key];
   globalThis.requestAnimationFrame=()=>0;
   globalThis.confirm=()=>true;
@@ -24,6 +26,23 @@ function setup() {
   };
 }
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
+
+test('a first visit opens in Argentine Spanish with metronome and count-in off',async()=>{
+  const {dom,byId,boot}=setup();
+  try {
+    dom.window.localStorage.removeItem('bata.locale.v1');
+    await boot();
+    assert.equal(dom.window.document.documentElement.lang,'es-AR');
+    assert.equal(dom.window.document.title,'Bata · Práctica de batería');
+    assert.equal(byId('language').value,'es-AR');
+    assert.equal(byId('pattern-name').textContent,'Ejercicio A');
+    assert.equal(byId('play').textContent,'▶ Reproducir');
+    assert.equal(byId('metronome').checked,false);
+    assert.equal(byId('count-in').checked,false);
+    assert.equal(byId('loop').checked,true);
+    assert.equal(localStorage.getItem('bata.locale.v1'),null,'the default is not persisted as a choice');
+  }finally{setLocale('en',false);dom.window.close();}
+});
 
 test('Lectura II is in the exercise navigation and its grooves can be saved as copies',async()=>{
   const {dom,byId,change,boot}=setup();

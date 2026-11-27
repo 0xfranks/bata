@@ -19,7 +19,7 @@ export class DrumPlayer {
   onend?: () => void;
   oninterrupt?: () => void;
   constructor() {
-    this.bpm = 80; this.metronome = true; this.drums = true; this.loop = true;
+    this.bpm = 80; this.metronome = false; this.drums = true; this.loop = true;
     this.mix = {hihat:.55,snare:.8,kick:.9,click:.4}; this.events = []; this.running = false;
   }
   async prepare() {

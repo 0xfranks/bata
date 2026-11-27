@@ -315,7 +315,8 @@ export function setLocale(value: Locale, persist=true) {
 export function initializeLocale() {
   let saved: string | null = null;
   try{saved=localStorage.getItem(localeKey);}catch{/* Storage can be unavailable in private browser modes. */}
-  setLocale(saved==='en'||saved==='es-AR'?saved:typeof navigator!=='undefined'&&navigator.language.toLowerCase().startsWith('es')?'es-AR':'en',false);
+  // The site opens in Argentine Spanish; a saved choice always wins.
+  setLocale(saved==='en'||saved==='es-AR'?saved:'es-AR',false);
 }
 
 export function t(key: MessageKey, params: TranslationParams={}) {

@@ -39,14 +39,14 @@ Open the installed app once while online so Bata can save the exercises, sounds,
 
 - A–J reproduce the supplied *Ejercicios de Lectura I — Bombo y Tambor*. Each line on the sheet is four repetitions of one bar. The player shows that bar and loops it. A uses quarter-note hi-hat; B–J use eighths. Snare stays on 2 and 4.
 - Press Play or Space. Adjust tempo from 30–240 BPM with the number, slider, ±5 buttons, or tap tempo. Changes apply during playback.
-- Count in plays four clicks before the groove. Loop repeats the pattern; switch it off to finish the current pass. Click only runs the metronome without the kit.
+- Count in plays four clicks before the groove. Loop repeats the pattern; switch it off to finish the current pass. Click only runs the metronome without the kit. Metronome and count in start off; loop starts on.
 - Sound & volume controls each instrument and the click separately; move a slider to zero to mute it.
 - Playback stops when the page goes into the background, so returning to a phone tab does not trigger a burst of missed notes.
 - Original practice sheet includes a readable image and a link to the supplied PDF.
 
 ## English / Español (Argentina)
 
-Use the language selector in the header at any time, including during playback or while editing a draft. The page remembers your choice; on the first visit it follows your browser's English/Spanish language preference. Custom groove names and notes stay unchanged.
+Use the language selector in the header at any time, including during playback or while editing a draft. The page remembers your choice; a first visit opens in Argentine Spanish for everyone, independent of the browser language. Custom groove names and notes stay unchanged.
 
 Spanish uses Argentine terminology and voseo: **bombo**, **tambor/redoblante**, **compás**, **pulso**, **negras**, **corcheas**, and **semicorcheas**. The collapsible bilingual drum glossary lets you compare terms without switching the whole page.
 
