@@ -50,7 +50,7 @@ Open **Pad Arduino**, choose a Lectura II exercise and a tempo, then start. A fo
 
 The browser remembers your last Pad Arduino practice selection. Choose **Modo libre** to write detected hits on a blank score. The playhead follows the current measure down the page. An empty measure repeats until you play a hit. After stopping, tap the measures you want and choose **Guardar ritmo** to add them to your library.
 
-Use **Conectar Arduino** in desktop Chrome or Edge on localhost or HTTPS. Close the Arduino IDE Serial Monitor if it has the port open. Bata reads both sketches in `assets/` at 115200 baud. Use Space or **Golpe de prueba** to try the exercise with the keyboard.
+Upload [bata-arduino.ino](assets/bata-arduino/bata-arduino.ino) to the pad. It sends the pad ID, peak intensity, and hit onset in CSV at 115200 baud, preceded by a line with the 10 ms peak window and 30 ms minimum hit interval. Use **Conectar Arduino** in desktop Chrome or Edge on localhost or HTTPS. Close the Arduino IDE Serial Monitor if it has the port open. Use Space or **Golpe de prueba** to try the exercise with the keyboard.
 
 **Ajustes de calibración** lets you enter a USB correction or estimate one by hitting the pad along with eight metronome clicks. The estimate combines the timing of your hits with the delays in the setup. Apply it only if you want to shift how Arduino hits are judged. Your choice is saved in this browser.
 

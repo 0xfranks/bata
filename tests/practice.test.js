@@ -58,13 +58,18 @@ test('a free take repeats blank measures and keeps boundary hits in chronologica
 test('both Arduino formats normalize to the same onset and the clock tolerates delayed delivery and reset',()=>{
   const csv=parsePadPacket('1,743,1000\r');
   const legacy=parsePadPacket('GOLPE | intensidad: 743/1023 | tiempo: 1015 ms');
-  assert.deepEqual(csv,{peak:743,onset:1000});
+  assert.deepEqual(csv,{peak:743,onset:1000,timing:{peakWindowMs:15,minHitIntervalMs:95}});
   assert.deepEqual(legacy,csv);
   for (const line of ['Piezo listo. Golpea el pad.','1,1024,3','1,5,4294967296','1,2','2,500,600']) assert.equal(parsePadPacket(line),null);
   const clock=new PadClock();
   assert.equal(clock.time(csv,2015),2000);
-  assert.equal(clock.time({peak:743,onset:1100},2145),2100);
-  assert.equal(clock.time({peak:743,onset:10},3015),3000);
+  assert.equal(clock.time({...csv,onset:1100},2145),2100);
+  assert.equal(clock.time({...csv,onset:10},3015),3000);
+  const timing={peakWindowMs:10,minHitIntervalMs:30};
+  const fast=parsePadPacket('1,743,1000',timing);
+  assert.deepEqual(fast,{peak:743,onset:1000,timing});
+  assert.equal(clock.time(fast,4010),4000,'a window change discards offsets measured with the old timing');
+  assert.equal(clock.time({...fast,onset:1030},4060),4030,'the onset preserves a 30 ms gap despite USB jitter');
 });
 
 test('all ten transcriptions match the kick placements on the supplied sheet',()=>{

@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="es-AR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Señal del piezo · Bata</title>
+<style>
+  :root { color-scheme: light; font: 16px/1.5 system-ui, sans-serif; }
+  body { max-width: 66rem; margin: 2rem auto; padding: 0 1rem; background: #f2f5f6; color: #17262d; }
+  h1 { margin: 0; font-size: clamp(1.8rem, 5vw, 2.5rem); }
+  p { margin: .5rem 0 1rem; }
+  .controls { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem 1rem; }
+  label { display: grid; gap: .2rem; }
+  input, button { font: inherit; border-radius: .4rem; padding: .35rem .6rem; }
+  input { width: 5rem; background: white; color: inherit; border: 1px solid #778890; }
+  button { background: #124959; color: white; border: 1px solid transparent; cursor: pointer; }
+  button:disabled { opacity: .6; cursor: default; }
+  figure { margin: 0; padding: .5rem; border: 1px solid #c9d4d8; border-radius: .75rem; background: white; }
+  canvas { display: block; width: 100%; height: clamp(250px, 55vw, 400px); }
+  figcaption { padding: .25rem .6rem .5rem; color: #41535b; font-size: .9rem; }
+  .signal { color: #006a85; }
+  .threshold { color: #9b4215; }
+  .metrics { margin: 1rem 0 2rem; }
+  dl { display: flex; flex-wrap: wrap; gap: .75rem 2rem; margin: .5rem 0; }
+  dt { color: #41535b; font-size: .9rem; }
+  dd { margin: 0; font-weight: 650; }
+  [hidden] { display: none; }
+</style>
+<main>
+  <h1>Señal del piezo</h1>
+  <p>Cargá <code>piezo-scope.ino</code>, liberá el puerto serie y conectá el Arduino. El gráfico conserva la última captura.</p>
+  <div class="controls">
+    <button id="connect" type="button">Conectar Arduino</button>
+    <label>Referencia (V) <input id="reference" type="number" min="0.01" step="0.01" value="5.00" required></label>
+    <label>Ventana de prueba (ms) <input id="window" type="number" min="1" max="15" step="1" value="10" required></label>
+    <label>Bloqueo de prueba (ms) <input id="holdoff" type="number" min="0" max="95" step="1" value="20" required></label>
+  </div>
+  <p id="status" role="status">Conectá el Arduino para empezar.</p>
+  <figure id="plot" hidden>
+    <canvas id="waveform" role="img" aria-label="Voltaje estimado en A0 según el tiempo desde el cruce del umbral"></canvas>
+    <figcaption>
+      <span class="signal">Azul · señal A0</span> · <span id="threshold-label" class="threshold"></span> ·
+      Área sombreada · ventana de prueba. La línea azul vertical marca el fin del bloqueo de prueba.
+      Las líneas grises muestran el ajuste anterior de 15 + 80 ms.
+    </figcaption>
+  </figure>
+  <section id="metrics" class="metrics" aria-label="Mediciones de la captura" hidden>
+    <dl>
+      <div><dt id="trial-label">Pico en la ventana de prueba</dt><dd id="trial-peak"></dd></div>
+      <div><dt>Pico en 15 ms</dt><dd id="baseline-peak"></dd></div>
+      <div><dt>Última muestra sobre el umbral</dt><dd id="last-high"></dd></div>
+      <div><dt>Segundo disparo con el ajuste de prueba</dt><dd id="next-hit"></dd></div>
+    </dl>
+    <p id="saturation" hidden>La señal llegó a 1023. El pico real puede estar por encima de la referencia.</p>
+  </section>
+</main>
+<script>
+  const elements = Object.fromEntries([...document.querySelectorAll('[id]')].map(element => [element.id, element]));
+  const {connect, status, reference, holdoff, plot, metrics, waveform} = elements;
+  const trialWindow = elements.window;
+  const ctx = waveform.getContext('2d');
+  const number = (value, digits) => value.toLocaleString('es-AR', {maximumFractionDigits: digits});
+  const adcMax = 1023;
+  const baselineWindowMs = 15;
+  const baselineGapMs = 95;
+  let frame;
+  let reader;
+
+  function receive(line) {
+    if (!line.startsWith('PIEZO,')) return;
+    const [, periodUs, pre, threshold, sampleCount, ...samples] = line.trim().split(',').map(Number);
+    if (!Number.isInteger(periodUs) || periodUs <= 0 ||
+        sampleCount !== samples.length ||
+        !Number.isInteger(pre) || pre < 1 || pre >= samples.length - 1 ||
+        !Number.isInteger(threshold) || threshold < 0 || threshold >= adcMax ||
+        samples[pre] <= threshold ||
+        samples.some(value => !Number.isInteger(value) || value < 0 || value > adcMax)) return;
+
+    frame = {periodMs: periodUs / 1000, pre, threshold, samples};
+    plot.hidden = false;
+    metrics.hidden = false;
+    status.textContent = 'Captura recibida. Golpeá de nuevo para actualizarla.';
+    render();
+  }
+
+  function render() {
+    if (!frame || !reference.validity.valid || !trialWindow.validity.valid || !holdoff.validity.valid) return;
+
+    const {periodMs, pre, threshold, samples} = frame;
+    const ref = reference.valueAsNumber;
+    const trialMs = trialWindow.valueAsNumber;
+    const trialGapMs = trialMs + holdoff.valueAsNumber;
+    const time = index => (index - pre) * periodMs;
+    const volts = value => number(value * ref / adcMax, 3) + ' V';
+    const lastMs = time(samples.length - 1);
+    elements['threshold-label'].textContent = 'Naranja · umbral de ' + volts(threshold) + ' (' + threshold + ' ADC)';
+    function peakBefore(windowMs) {
+      const end = pre + Math.ceil(windowMs / periodMs);
+      const span = samples.slice(pre, end);
+      const peak = Math.max(...span);
+      return volts(peak) + ' a los ' + number(time(pre + span.indexOf(peak)), 2) + ' ms (' + peak + ' ADC)';
+    }
+    elements['trial-label'].textContent = 'Pico en ' + trialMs + ' ms';
+    elements['trial-peak'].textContent = peakBefore(trialMs);
+    elements['baseline-peak'].textContent = peakBefore(baselineWindowMs);
+    elements['last-high'].textContent = number(time(samples.findLastIndex(value => value > threshold)), 2) + ' ms';
+    const rearmIndex = pre + Math.ceil(trialGapMs / periodMs);
+    const nextHit = samples.findIndex((value, index) => index >= rearmIndex && value > threshold);
+    elements['next-hit'].textContent = nextHit === -1
+      ? 'Ninguno en la captura'
+      : 'A los ' + number(time(nextHit), 2) + ' ms';
+    elements.saturation.hidden = !samples.includes(adcMax);
+
+    const {width, height} = waveform.getBoundingClientRect();
+    const scale = devicePixelRatio || 1;
+    waveform.width = Math.round(width * scale);
+    waveform.height = Math.round(height * scale);
+    ctx.scale(scale, scale);
+    const left = 47;
+    const right = width - 15;
+    const top = 30;
+    const bottom = height - 42;
+    const firstMs = time(0);
+    const x = ms => left + (ms - firstMs) * (right - left) / (lastMs - firstMs);
+    const y = raw => bottom - raw * (bottom - top) / adcMax;
+    function line(x1, y1, x2, y2, color, dash = []) {
+      ctx.beginPath();
+      ctx.setLineDash(dash);
+      ctx.strokeStyle = color;
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = '#e8f3f7';
+    ctx.fillRect(x(0), top, x(trialMs) - x(0), bottom - top);
+    ctx.font = '12px system-ui, sans-serif';
+    ctx.fillStyle = '#41535b';
+    ctx.textAlign = 'right';
+    ctx.fillText('V', left - 8, top - 12);
+    for (let tick = 0; tick <= 5; tick++) {
+      const row = y(tick * adcMax / 5);
+      line(left, row, right, row, '#d9e3e7');
+      ctx.fillText(number(tick * ref / 5, 2), left - 8, row + 4);
+    }
+    ctx.textAlign = 'center';
+    const tickStep = width < 540 ? 20 : 10;
+    for (let ms = Math.ceil(firstMs / tickStep) * tickStep; ms <= lastMs; ms += tickStep) {
+      line(x(ms), bottom, x(ms), bottom + 5, '#778890');
+      ctx.fillText(number(ms, 0), x(ms), bottom + 19);
+    }
+    ctx.fillText('Tiempo desde el cruce (ms)', (left + right) / 2, height - 4);
+    line(x(0), top, x(0), bottom, '#778890');
+    for (const ms of [baselineWindowMs, baselineGapMs]) {
+      if (ms > lastMs) continue;
+      line(x(ms), top, x(ms), bottom, '#778890', [3, 4]);
+      ctx.fillText(ms + ' ms', x(ms), top - 9);
+    }
+    if (trialGapMs <= lastMs) {
+      line(x(trialGapMs), top, x(trialGapMs), bottom, '#006a85', [3, 4]);
+      ctx.fillStyle = '#006a85';
+      ctx.fillText(number(trialGapMs, 0) + ' ms', x(trialGapMs), top - 22);
+    }
+    line(left, y(threshold), right, y(threshold), '#9b4215', [6, 4]);
+
+    ctx.beginPath();
+    ctx.setLineDash([]);
+    ctx.strokeStyle = '#006a85';
+    ctx.lineWidth = 1.75;
+    ctx.moveTo(left, y(samples[0]));
+    for (let i = 1; i < samples.length; i++) ctx.lineTo(x(time(i)), y(samples[i]));
+    ctx.stroke();
+  }
+
+  function setIdle(message) {
+    status.textContent = message;
+    connect.textContent = 'Conectar Arduino';
+    connect.disabled = false;
+  }
+
+  if (!navigator.serial) {
+    connect.disabled = true;
+    status.textContent = 'Abrí esta página en Chrome o Edge de escritorio.';
+  }
+  connect.addEventListener('click', async () => {
+    connect.disabled = true;
+    if (reader) {
+      await reader.cancel().catch(() => {});
+      return;
+    }
+
+    let port;
+    let opened = false;
+    let message = 'Arduino desconectado.';
+    try {
+      port = await navigator.serial.requestPort();
+      await port.open({baudRate: 115200});
+      opened = true;
+      reader = port.readable.getReader();
+      status.textContent = 'Esperando un golpe que supere el umbral del sketch de diagnóstico.';
+      connect.textContent = 'Desconectar';
+      connect.disabled = false;
+
+      const decoder = new TextDecoder();
+      let pending = '';
+      while (true) {
+        const {done, value} = await reader.read();
+        if (done) break;
+        const lines = (pending + decoder.decode(value, {stream: true})).split('\n');
+        pending = lines.pop();
+        lines.forEach(receive);
+      }
+    } catch (error) {
+      if (error.name !== 'NotFoundError') {
+        message = opened ? 'Se cortó la conexión con el Arduino.' :
+          'No se pudo abrir el puerto. Cerrá el Monitor Serie, el Plotter Serie o Bata y volvé a intentar.';
+      }
+    } finally {
+      reader?.releaseLock();
+      reader = undefined;
+      if (opened) await port.close().catch(() => {});
+      setIdle(message);
+    }
+  });
+
+  reference.addEventListener('input', render);
+  trialWindow.addEventListener('input', render);
+  holdoff.addEventListener('input', render);
+  new ResizeObserver(render).observe(waveform);
+</script>

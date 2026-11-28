@@ -289,7 +289,8 @@ test('calibration suggests a correction for USB hits and the tempo slider update
   const originalClock=PadClock.prototype.time;
   let serial,audioTime=1,nextFrame;
   const readable=new ReadableStream({start(controller){serial=controller;}});
-  const send=step=>serial.enqueue(new TextEncoder().encode(`1,791,${1000+step*750}\n`));
+  const encoder=new TextEncoder();
+  const send=step=>serial.enqueue(encoder.encode(`1,791,${1000+step*750}\n`));
   Object.defineProperty(dom.window.navigator,'serial',{value:{
     requestPort:async()=>({readable,open:async()=>{},close:async()=>{}}),
   }});
@@ -310,6 +311,14 @@ test('calibration suggests a correction for USB hits and the tempo slider update
     assert.equal(byId('pad-calibrate').disabled,true);
     byId('pad-settings-close').click();
     byId('pad-connect').click();await settle();
+    byId('pad-bpm').value='240';change('pad-bpm');
+    serial.enqueue(encoder.encode('BATA,10,'));
+    await settle();
+    serial.enqueue(encoder.encode('30\r\n1,743,1000\r\n'));
+    await settle();
+    assert.equal(byId('pad-tempo-note').hidden,true);
+    assert.equal(byId('pad-peak-value').textContent,'743');
+    byId('pad-bpm').value='80';change('pad-bpm');
     byId('pad-settings').click();
     byId('pad-correction').value='20';change('pad-correction');
     byId('pad-calibrate').click();await settle();

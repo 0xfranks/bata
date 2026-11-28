@@ -5,7 +5,7 @@ import {renderBar} from './notation.js';
 import {FreePadTake, PadSession, type Grade} from './pad-session.js';
 import {FreePadSheet, positionPlayhead, repeatMark} from './pad-staff.js';
 import {CALIBRATION_BEATS, CALIBRATION_BPM, MAX_CORRECTION_MS, PadCalibration, SERIAL_GRACE_MS} from './pad-timing.js';
-import {browserSerial, openPad, PadClock} from './serial.js';
+import {browserSerial, DEFAULT_PAD_TIMING, openPad, PadClock} from './serial.js';
 
 const guidedBars = 4;
 const repeatForPractice = (steps: number[]) => Array.from({length:guidedBars},()=>steps).flat();
@@ -61,6 +61,7 @@ export class PadPractice {
   private connecting = false;
   private disconnecting = false;
   private connection: MessageKey = 'pad.detached';
+  private minHitIntervalMs = DEFAULT_PAD_TIMING.minHitIntervalMs;
   private correction = 0;
   private takeCorrection = 0;
   private calibration?: PadCalibration;
@@ -153,7 +154,10 @@ export class PadPractice {
     const bpm = Number.isFinite(value) ? Math.max(30, Math.min(240, Math.round(value))) : 80;
     bpmInput().value = String(bpm);
     element('pad-bpm-value').textContent = `${bpm} ${t('tempo.bpm')}`;
-    element('pad-tempo-note').hidden = bpm <= 157;
+    const maxSixteenthBpm = Math.floor(15_000 / this.minHitIntervalMs);
+    const tempoNote = element('pad-tempo-note');
+    tempoNote.hidden = bpm <= maxSixteenthBpm;
+    tempoNote.textContent = t('pad.tempoNote', {bpm: maxSixteenthBpm});
     return bpm;
   }
 
@@ -673,6 +677,10 @@ export class PadPractice {
     const clock = new PadClock();
     try {
       await port.read((packet, received) => {
+        if (this.minHitIntervalMs !== packet.timing.minHitIntervalMs) {
+          this.minHitIntervalMs = packet.timing.minHitIntervalMs;
+          this.tempo();
+        }
         element<HTMLMeterElement>('pad-peak').value = packet.peak;
         element('pad-peak-value').textContent = String(packet.peak);
         const time = clock.time(packet, received);
@@ -684,8 +692,10 @@ export class PadPractice {
       this.connection = this.disconnecting ? 'pad.detached' : 'pad.lost';
       this.port = undefined;
       this.disconnecting = false;
+      this.minHitIntervalMs = DEFAULT_PAD_TIMING.minHitIntervalMs;
       element<HTMLMeterElement>('pad-peak').value = 0;
       element('pad-peak-value').textContent = '—';
+      this.tempo();
       this.renderConnection();
       this.stop();
     }

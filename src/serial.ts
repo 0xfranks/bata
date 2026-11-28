@@ -12,12 +12,28 @@ export function browserSerial() {
   return (window.navigator as Navigator & {serial?: Serial}).serial;
 }
 
+interface PadTiming {
+  readonly peakWindowMs: number;
+  readonly minHitIntervalMs: number;
+}
+
+export const DEFAULT_PAD_TIMING: PadTiming = {peakWindowMs: 15, minHitIntervalMs: 95};
+
 export interface PadPacket {
   peak: number;
   onset: number;
+  timing: PadTiming;
 }
 
-export function parsePadPacket(line: string): PadPacket | null {
+function parsePadTiming(line: string): PadTiming | undefined {
+  const match = /^BATA,(\d{1,3}),(\d{1,3})$/.exec(line.trim());
+  if (!match) return;
+  const peakWindowMs = Number(match[1]);
+  const minHitIntervalMs = Number(match[2]);
+  if (peakWindowMs > 0 && minHitIntervalMs >= peakWindowMs) return {peakWindowMs, minHitIntervalMs};
+}
+
+export function parsePadPacket(line: string, timing = DEFAULT_PAD_TIMING): PadPacket | null {
   const csv = /^(\d+),(\d+),(\d+)$/.exec(line.trim());
   const legacy = /^GOLPE \| intensidad: (\d+)\/1023 \| tiempo: (\d+) ms$/.exec(line.trim());
   if (!csv && !legacy) return null;
@@ -25,23 +41,26 @@ export function parsePadPacket(line: string): PadPacket | null {
   const peak = Number(csv?.[2] ?? legacy![1]);
   const stamp = Number(csv?.[3] ?? legacy![2]);
   if (peak > 1023 || stamp > 0xffffffff) return null;
-  // The legacy sketch sends millis() after measuring the peak. CSV sends the onset.
-  return {peak, onset: csv ? stamp : (stamp - 15) >>> 0};
+  // The old text format reports when peak measurement ends. CSV reports the onset.
+  return {peak, onset: csv ? stamp : (stamp - timing.peakWindowMs) >>> 0, timing};
 }
 
 export class PadClock {
   private lastOnset = -1;
+  private peakWindowMs = DEFAULT_PAD_TIMING.peakWindowMs;
   private samples: {received: number; offset: number}[] = [];
 
   time(packet: PadPacket, received: number) {
     // Recent fast deliveries bound USB jitter without assuming the Arduino
-    // and browser clocks keep the same rate. Both sketches measure peak for 15 ms.
-    if (packet.onset < this.lastOnset) this.samples = [];
-    const offset = received - 15 - packet.onset;
-    this.lastOnset = packet.onset;
+    // and browser clocks keep the same rate.
+    const {onset, timing: {peakWindowMs}} = packet;
+    if (onset < this.lastOnset || peakWindowMs !== this.peakWindowMs) this.samples = [];
+    const offset = received - peakWindowMs - onset;
+    this.lastOnset = onset;
+    this.peakWindowMs = peakWindowMs;
     this.samples = this.samples.filter(sample => received - sample.received < 3000);
     this.samples.push({received, offset});
-    return packet.onset + Math.min(...this.samples.map(sample => sample.offset));
+    return onset + Math.min(...this.samples.map(sample => sample.offset));
   }
 }
 
@@ -57,6 +76,7 @@ export async function openPad(serial: Serial) {
     const decoder = new TextDecoder();
     let line = '';
     let overflow = false;
+    let timing = DEFAULT_PAD_TIMING;
     try {
       while (true) {
         const {done, value} = await reader.read();
@@ -64,8 +84,9 @@ export async function openPad(serial: Serial) {
         const received = performance.now();
         for (const char of decoder.decode(value, {stream: true})) {
           if (char === '\n') {
-            const packet = overflow ? null : parsePadPacket(line);
+            const packet = overflow ? null : parsePadPacket(line, timing);
             if (packet) onHit(packet, received);
+            else if (!overflow) timing = parsePadTiming(line) ?? timing;
             line = '';
             overflow = false;
           } else if (line.length < 128) {
