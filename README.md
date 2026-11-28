@@ -1,6 +1,6 @@
 # Bata
 
-A small drum practice page written in strict TypeScript. It builds to plain HTML, CSS, and JavaScript, with all sounds and the original practice sheet included locally. No runtime dependencies, accounts, or backend.
+A small drum practice page written in strict TypeScript. It builds to plain HTML, CSS, and JavaScript with local drum sounds. No runtime dependencies, accounts, or backend.
 
 ## Run
 
@@ -27,13 +27,13 @@ The workflow in `.github/workflows/pages.yml` checks TypeScript, runs the tests,
 
 One-time repository setup: open **Settings → Pages → Build and deployment**, and select **GitHub Actions** as the source. No personal access token or deployment secret is needed by the workflow. After the first successful deployment, the site is available at **https://franco-giordano.github.io/bata/**.
 
-The deployment uses relative asset paths, so JavaScript, samples, and the reference PDF work under `/bata/`. GitHub Actions publishes only the generated `dist/` directory.
+The deployment uses relative asset paths, so JavaScript and samples work under `/bata/`. GitHub Actions publishes only the generated `dist/` directory.
 
 ## Install and practice offline
 
 Open Bata over HTTPS and use your browser’s install option. On iPhone or iPad, use Safari’s **Share → Add to Home Screen** and enable **Open as Web App** if shown. Local testing also works on `http://localhost`.
 
-Open the installed app once while online so Bata can save the exercises, sounds, and reference sheet for offline practice. Custom grooves stay in local storage. When a new version downloads, close all open Bata tabs or app windows and reopen Bata to use it.
+Open the installed app once while online so Bata can save the exercises and sounds for offline practice. Custom grooves stay in local storage. When a new version downloads, close all open Bata tabs or app windows and reopen Bata to use it.
 
 ## Practice
 
@@ -42,7 +42,16 @@ Open the installed app once while online so Bata can save the exercises, sounds,
 - Count in plays four clicks before the groove. Loop repeats the pattern; switch it off to finish the current pass. Click only runs the metronome without the kit. Metronome and count in start off; loop starts on.
 - Sound & volume controls each instrument and the click separately; move a slider to zero to mute it.
 - Playback stops when the page goes into the background, so returning to a phone tab does not trigger a burst of missed notes.
-- Original practice sheet includes a readable image and a link to the supplied PDF.
+
+## Arduino pad
+
+Open **Pad Arduino**, choose a Lectura II exercise and a tempo, then start. A four-beat count-in leads into four bars. Use **Metrónomo** to turn the clicks on or off during practice. Timing feedback shows how early or late each hit landed and counts missed and extra hits. Switch between **Pentagrama** and **Carril** during the same take. The staff snaps hits to the nearest sixteenth note, and the lane shows when they arrived.
+
+Use **Conectar Arduino** in desktop Chrome or Edge on localhost or HTTPS. Close the Arduino IDE Serial Monitor if it has the port open. Bata reads both sketches in `assets/` at 115200 baud. Use Space or **Golpe de prueba** to try the exercise with the keyboard.
+
+**Ajustes de calibración** lets you enter a USB correction or estimate one by hitting the pad along with eight metronome clicks. The estimate combines the timing of your hits with the delays in the setup. Apply it only if you want to shift how Arduino hits are judged. Your choice is saved in this browser.
+
+When the exercise finishes, **Resultados** shows timing totals and a breakdown by bar. **Escuchar mis golpes** plays the snare sample at the detected times, including extra hits. You can reopen the most recent completed take during the same visit.
 
 ## English / Español (Argentina)
 
@@ -108,4 +117,4 @@ Then run `npm run test:browser` in another terminal. It uses Node's built-in Web
 
 ## Sources
 
-The reference PDF is the user-supplied practice sheet with private identifying text removed. The preview image is generated from that sanitized PDF. The kick, snare, and hi-hat WAV files were copied from the local `~/repos/VisionPowered-AirDrums/sounds` checkout of [VisionPowered-AirDrums](https://github.com/Electrolight123/VisionPowered-AirDrums), copyright 2025 Abhishek Bala. Its MIT license is preserved in `assets/sounds/LICENSE`.
+The Lectura I exercises were transcribed from the supplied practice sheet. The kick, snare, and hi-hat WAV files were copied from the local `~/repos/VisionPowered-AirDrums/sounds` checkout of [VisionPowered-AirDrums](https://github.com/Electrolight123/VisionPowered-AirDrums), copyright 2025 Abhishek Bala. Its MIT license is preserved in `assets/sounds/LICENSE`.

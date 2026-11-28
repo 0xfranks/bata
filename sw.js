@@ -4,6 +4,7 @@ const cachePrefix = `bata-pwa:${scope.href}:`;
 const cacheName = cachePrefix + VERSION;
 const index = new URL('index.html',scope).href;
 const files = new Set(FILES.map(file => new URL(file,scope).href));
+const local = ['localhost','127.0.0.1','[::1]'].includes(scope.hostname);
 
 self.addEventListener('install',event=>{
   const requests = [...files].map(url => new Request(url,{cache:'reload'}));
@@ -28,6 +29,14 @@ self.addEventListener('fetch',event=>{
   if (!files.has(asset)) return;
   event.respondWith((async()=>{
     const cache = await caches.open(cacheName);
+    // Local previews should pick up a rebuild while preserving offline access.
+    // The new page's versioned modules can safely coexist with an older cache.
+    if (local && request.mode==='navigate') {
+      try {
+        const fresh = await fetch(request,{cache:'no-store'});
+        if (fresh.ok) return fresh;
+      } catch { /* Fall back to the installed build when the server is offline. */ }
+    }
     return await cache.match(asset) ?? fetch(request);
   })());
 });

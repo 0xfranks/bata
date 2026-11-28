@@ -13,8 +13,15 @@
   <script type="module" src="./js/app.js"></script>
 </head>
 <body>
-  <header class="site-header"><a href="./" class="brand">bata<span data-i18n="app.subtitle">Drum practice</span></a><div class="header-actions"><label class="language-picker"><span class="sr-only" data-i18n="language.label">Language / Idioma</span><select id="language"><option value="en" lang="en">English</option><option value="es-AR" lang="es-AR" selected>Español</option></select></label><button id="new-groove" class="quiet" data-i18n="action.create">+ Create groove</button></div></header>
-  <main>
+  <header class="site-header">
+    <a href="./" class="brand">bata<span data-i18n="app.subtitle">Drum practice</span></a>
+    <nav class="screen-nav" aria-label="Practice screens" data-i18n-aria="pad.navigation">
+      <a id="library-link" href="#" aria-current="page" data-i18n="pad.library">Library</a>
+      <a id="pad-link" href="#pad" data-i18n="pad.link">Arduino pad</a>
+    </nav>
+    <div class="header-actions"><label class="language-picker"><span class="sr-only" data-i18n="language.label">Language / Idioma</span><select id="language"><option value="en" lang="en">English</option><option value="es-AR" lang="es-AR" selected>Español</option></select></label><button id="new-groove" class="quiet" data-i18n="action.create">+ Create groove</button></div>
+  </header>
+  <main id="library-screen">
     <aside class="library" aria-label="Exercise library" data-i18n-aria="library.label">
       <h2 data-i18n="library.exercises">Exercises</h2><p class="small">Lectura I</p>
       <div id="exercise-list" class="exercise-list"></div>
@@ -33,7 +40,7 @@
     <div class="practice">
       <section class="score-panel" aria-labelledby="pattern-name">
         <div class="eyebrow"><span id="collection-label">EJERCICIOS DE LECTURA I</span><span>4/4</span></div>
-        <div class="title-row"><h1 id="pattern-name">Exercise A</h1><div class="nav-buttons"><button id="previous" aria-label="Previous exercise" data-i18n-aria="action.previous">←</button><button id="next" aria-label="Next exercise" data-i18n-aria="action.next">→</button></div></div>
+        <div class="title-row"><h1 id="pattern-name" tabindex="-1">Exercise A</h1><div class="nav-buttons"><button id="previous" aria-label="Previous exercise" data-i18n-aria="action.previous">←</button><button id="next" aria-label="Next exercise" data-i18n-aria="action.next">→</button></div></div>
         <p id="pattern-description" class="description"></p>
         <div id="score" class="score"></div>
         <div class="score-key"><span data-i18n="score.hihat">× Hi-hat</span><span data-i18n="score.snare">● Snare (middle)</span><span data-i18n="score.kick">● Kick (bottom)</span><span id="bar-label">1 bar · repeats</span></div>
@@ -58,11 +65,135 @@
       </section>
 
       <details class="mixer"><summary data-i18n="mixer.heading">Sound & volume</summary><div id="mixer-controls" class="mixer-controls"></div><p class="small"><span data-i18n="mixer.credit">Drum samples from VisionPowered-AirDrums.</span> <a href="./assets/sounds/LICENSE" target="_blank" rel="noopener" data-i18n="mixer.license">MIT license</a>.</p></details>
-      <details class="source"><summary data-i18n="source.heading">Original practice sheet</summary><p class="small" data-i18n="source.description">Bombo y Tambor · 80 BPM. Each line repeats the same bar four times.</p><a href="./assets/ejercicios-de-lectura-i.pdf" target="_blank" rel="noopener" data-i18n="source.open">Open PDF ↗</a><img src="./assets/original-sheet.png" data-i18n-alt="source.alt" alt="Original Ejercicios de Lectura I sheet, with exercises A through J" loading="lazy"></details>
       <details class="glossary"><summary data-i18n="glossary.heading">Drum terms · English / Español</summary><p class="small" data-i18n="glossary.description">Spanish terms used in Argentina. Hi-hat and groove are also commonly used in English.</p><table><thead><tr><th scope="col" lang="en" data-i18n="glossary.english">English</th><th scope="col" lang="es-AR" data-i18n="glossary.spanish">Español (Argentina)</th></tr></thead><tbody id="glossary-terms"></tbody></table></details>
       <footer><span data-i18n="footer.message">One beat at a time.</span><span data-i18n="footer.instruments">4/4 · Kick, snare & hi-hat</span></footer>
     </div>
   </main>
-  <noscript>This player needs JavaScript. Este reproductor necesita JavaScript. <a href="./assets/ejercicios-de-lectura-i.pdf">PDF · Ejercicios de lectura</a></noscript>
+  <main id="pad-screen" class="pad-screen" hidden>
+    <div class="pad-intro">
+      <div>
+        <h1 id="pad-title" tabindex="-1" data-i18n="pad.title">Pad practice</h1>
+        <p class="description" data-i18n="pad.description">Practice Lectura II with the metronome.</p>
+      </div>
+      <div class="pad-connection">
+        <button id="pad-connect" class="quiet" type="button"></button>
+        <span id="pad-connection" class="small" role="status"></span>
+      </div>
+    </div>
+    <div class="pad-controls">
+      <label><span data-i18n="library.exercises">Exercises</span><select id="pad-pattern"></select></label>
+      <label class="pad-tempo-control">
+        <span><span data-i18n="tempo.label">Tempo</span> <output id="pad-bpm-value" for="pad-bpm">80 BPM</output></span>
+        <input id="pad-bpm" type="range" min="30" max="240" value="80">
+      </label>
+      <label class="pad-metronome-option">
+        <input id="pad-metronome" type="checkbox" checked>
+        <span data-i18n="transport.metronome">Metronome</span>
+      </label>
+      <div class="pad-actions">
+        <button id="pad-start" class="primary" type="button"></button>
+        <button id="pad-settings" class="quiet" type="button" aria-haspopup="dialog" data-i18n="pad.settingsButton">Calibration</button>
+        <button id="pad-results" class="quiet" type="button" aria-haspopup="dialog" data-i18n="pad.results" hidden>Results</button>
+      </div>
+      <p id="pad-tempo-note" class="small" data-i18n="pad.tempoNote" hidden>Above 157 BPM, the sketch can miss consecutive sixteenth notes.</p>
+    </div>
+    <div class="pad-workspace">
+      <section id="pad-display" class="pad-display" tabindex="-1" aria-label="Rhythm" data-i18n-aria="pad.rhythm">
+        <div class="pad-display-bar">
+          <div class="pad-switch" role="group" aria-label="Rhythm view" data-i18n-aria="pad.view">
+            <button id="pad-staff-view" type="button" aria-controls="pad-staff" aria-pressed="true" data-i18n="pad.staff">Staff</button>
+            <button id="pad-lane-view" type="button" aria-controls="pad-lane" aria-pressed="false" data-i18n="pad.lane">Lane</button>
+          </div>
+          <span id="pad-position" class="small"></span>
+          <p id="pad-mobile-judgment" aria-hidden="true"></p>
+        </div>
+        <div id="pad-staff" class="pad-staff">
+          <div class="pad-staff-label"><h2 data-i18n="pad.target">Target</h2><div class="pad-review">
+            <button id="pad-prev-bar" type="button" aria-label="Previous bar" data-i18n-aria="pad.previousBar">←</button>
+            <button id="pad-next-bar" type="button" aria-label="Next bar" data-i18n-aria="pad.nextBar">→</button>
+          </div></div>
+          <div id="pad-target-score" class="pad-score"></div>
+          <h2 data-i18n="pad.played">Your hits</h2>
+          <div id="pad-played-score" class="pad-score"></div>
+        </div>
+        <div id="pad-lane" class="pad-lane" hidden>
+          <div class="pad-lane-labels"><span data-i18n="pad.target">Target</span><span data-i18n="pad.played">Your hits</span></div>
+          <div class="pad-lane-field" aria-hidden="true">
+            <div class="pad-lane-line"></div>
+            <div id="pad-lane-scroll" class="pad-lane-scroll"></div>
+          </div>
+        </div>
+      </section>
+      <section class="pad-feedback" aria-labelledby="pad-feedback-title">
+        <h2 id="pad-feedback-title" data-i18n="pad.feedback">Timing</h2>
+        <p id="pad-judgment" role="status"></p>
+        <dl class="pad-totals">
+          <div><dt data-i18n="pad.onTimeCount">On time</dt><dd id="pad-onTime">0</dd></div>
+          <div><dt data-i18n="pad.offTimeCount">Early / late</dt><dd id="pad-offTime">0</dd></div>
+          <div><dt data-i18n="pad.missed">Missed</dt><dd id="pad-missed">0</dd></div>
+          <div><dt data-i18n="pad.extra">Extra</dt><dd id="pad-extra">0</dd></div>
+        </dl>
+        <div class="pad-meter">
+          <label for="pad-peak"><span data-i18n="pad.signal">Pad intensity</span><span id="pad-peak-value">—</span></label>
+          <meter id="pad-peak" min="0" max="1023" value="0"></meter>
+        </div>
+        <button id="pad-test" type="button" class="quiet" data-i18n="pad.test">Test hit · Space</button>
+      </section>
+    </div>
+    <dialog id="pad-settings-dialog" class="pad-dialog" aria-labelledby="pad-settings-heading">
+      <div class="title-row">
+        <h2 id="pad-settings-heading" data-i18n="pad.settings">Timing settings</h2>
+        <button id="pad-settings-close" type="button" class="text-button" data-i18n="action.close">Close</button>
+      </div>
+      <label class="pad-correction">
+        <span data-i18n="pad.correction">USB timing correction (ms)</span>
+        <input id="pad-correction" type="number" min="-200" max="200" step="1" value="0">
+      </label>
+      <p class="small" data-i18n="pad.correctionHelp"></p>
+      <h3 data-i18n="pad.calibrate">Calibrate with the pad</h3>
+      <p class="small" data-i18n="pad.calibrationHelp"></p>
+      <p class="small" data-i18n="pad.calibrationLimit"></p>
+      <div class="pad-dialog-actions">
+        <button id="pad-calibrate" type="button" class="quiet"></button>
+        <button id="pad-use-calibration" type="button" class="primary" hidden data-i18n="pad.applyCalibration">Apply suggestion</button>
+      </div>
+      <p id="pad-calibration-status" class="small pad-dialog-status" role="status"></p>
+    </dialog>
+    <dialog id="pad-results-dialog" class="pad-dialog" aria-labelledby="pad-results-heading">
+      <div class="title-row">
+        <h2 id="pad-results-heading" data-i18n="pad.results">Results</h2>
+        <button id="pad-results-close" type="button" class="text-button" data-i18n="action.close">Close</button>
+      </div>
+      <p id="pad-results-meta" class="small"></p>
+      <p id="pad-results-summary"></p>
+      <div class="pad-replay">
+        <button id="pad-results-replay" class="primary" type="button" hidden></button>
+        <p id="pad-replay-error" class="small error" role="status" hidden data-i18n="error.audio"></p>
+      </div>
+      <dl class="pad-totals pad-result-totals">
+        <div><dt data-i18n="pad.onTimeCount">On time</dt><dd id="pad-result-onTime"></dd></div>
+        <div><dt data-i18n="pad.earlyCount">Early</dt><dd id="pad-result-early"></dd></div>
+        <div><dt data-i18n="pad.lateCount">Late</dt><dd id="pad-result-late"></dd></div>
+        <div><dt data-i18n="pad.missed">Missed</dt><dd id="pad-result-missed"></dd></div>
+        <div><dt data-i18n="pad.extra">Extra</dt><dd id="pad-result-extra"></dd></div>
+      </dl>
+      <p id="pad-results-timing" class="small" hidden></p>
+      <div class="pad-table-scroll">
+        <table class="pad-result-table">
+          <caption data-i18n="pad.byBar">By bar</caption>
+          <thead><tr>
+            <th scope="col" data-i18n="pad.barHeader">Bar</th>
+            <th scope="col" data-i18n="pad.onTimeCount">On time</th>
+            <th scope="col" data-i18n="pad.earlyCount">Early</th>
+            <th scope="col" data-i18n="pad.lateCount">Late</th>
+            <th scope="col" data-i18n="pad.missed">Missed</th>
+            <th scope="col" data-i18n="pad.extra">Extra</th>
+          </tr></thead>
+          <tbody id="pad-results-bars"></tbody>
+        </table>
+      </div>
+    </dialog>
+  </main>
+  <noscript>Este reproductor necesita JavaScript. This player needs JavaScript.</noscript>
 </body>
 </html>

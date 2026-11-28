@@ -12,10 +12,11 @@ export class DrumPlayer {
   events: {time:number;step:number}[];
   running: boolean;
   pattern!: Pattern;
-  step = 0; nextTime = 0; ending: number | null = null;
+  step = 0; startTime = 0; nextTime = 0; ending: number | null = null;
   timer?: ReturnType<typeof setInterval>;
   private generation = 0;
   private loading?: Promise<void>;
+  private metronomeMuted = false;
   onend?: () => void;
   oninterrupt?: () => void;
   constructor() {
@@ -44,21 +45,46 @@ export class DrumPlayer {
     await this.prepare();
     if (generation !== this.generation) return false;
     this.pattern = pattern;
+    this.connectTracks();
+    this.step = countIn ? -16 : 0; this.startTime = this.nextTime = this.context.currentTime + .08;
+    this.running = true; this.ending = null;
+    this.timer = setInterval(() => this.schedule(),25); this.schedule();
+    return true;
+  }
+  async replayHits(hits: readonly {time: number; gain: number}[], duration: number) {
+    this.stop();
+    const generation = this.generation;
+    await this.prepare();
+    if (generation !== this.generation) return false;
+    this.connectTracks();
+    const leadIn = Math.max(0, ...hits.map(hit => -hit.time));
+    this.startTime = this.context.currentTime + .08 + leadIn;
+    for (const {time, gain} of hits) this.hit('snare', 1, this.startTime + time, gain);
+    const lastHit = Math.max(0, ...hits.map(hit => hit.time));
+    this.ending = this.startTime + Math.max(duration, lastHit + this.buffers!.snare.duration);
+    this.running = true;
+    this.timer = setInterval(() => this.schedule(),25);
+    return true;
+  }
+  private connectTracks() {
     this.bus = this.context.createGain(); this.bus.gain.value = .75;
     const limiter = this.context.createDynamicsCompressor();
     this.bus.connect(limiter); limiter.connect(this.context.destination);
     this.limiter = limiter;
     this.trackGains = Object.fromEntries(([...INSTRUMENTS,'click'] as Sound[]).map(name => {
-      const gain = this.context.createGain(); gain.gain.value = this.mix[name]; gain.connect(this.bus!); return [name,gain];
+      const gain = this.context.createGain(); gain.gain.value = this.volume(name); gain.connect(this.bus!); return [name,gain];
     })) as Record<Sound,GainNode>;
-    this.step = countIn ? -16 : 0; this.nextTime = this.context.currentTime + .08;
-    this.running = true; this.ending = null;
-    this.timer = setInterval(() => this.schedule(),25); this.schedule();
-    return true;
+  }
+  private volume(name: Sound) {
+    return name === 'click' && this.metronomeMuted ? 0 : this.mix[name];
   }
   setVolume(name: Sound,value: number) {
     this.mix[name] = value;
-    this.trackGains?.[name].gain.setTargetAtTime(value,this.context.currentTime,.01);
+    this.trackGains?.[name].gain.setTargetAtTime(this.volume(name),this.context.currentTime,.01);
+  }
+  setMetronomeMuted(muted: boolean) {
+    this.metronomeMuted = muted;
+    this.trackGains?.click.gain.setValueAtTime(this.volume('click'),this.context.currentTime);
   }
   schedule() {
     if (!this.running) return;
@@ -79,7 +105,7 @@ export class DrumPlayer {
     }
     if (this.ending !== null && this.context.currentTime >= this.ending) { this.stop(); this.onend?.(); }
   }
-  hit(name: Sound,velocity: number,time: number) {
+  hit(name: Sound,velocity: number,time: number,gain?: number) {
     const envelope = this.context.createGain(); envelope.connect(this.trackGains![name]);
     if (name === 'click') {
       const oscillator = this.context.createOscillator(); oscillator.frequency.value = velocity === 2 ? 1400 : 950;
@@ -88,7 +114,7 @@ export class DrumPlayer {
       oscillator.onended = () => envelope.disconnect();
     } else {
       const source = this.context.createBufferSource(); source.buffer = this.buffers![name];
-      envelope.gain.value = velocity === 2 ? 1 : .7;
+      envelope.gain.value = gain ?? (velocity === 2 ? 1 : .7);
       source.connect(envelope); source.start(time); source.onended = () => envelope.disconnect();
     }
   }
@@ -101,5 +127,13 @@ export class DrumPlayer {
     let event;
     while(this.events.length && this.events[0].time <= this.context.currentTime) event=this.events.shift();
     return event;
+  }
+
+  outputTime() {
+    const stamp = this.context.getOutputTimestamp?.();
+    if (stamp?.performanceTime && stamp.contextTime !== undefined) {
+      return stamp.contextTime + (performance.now() - stamp.performanceTime) / 1000;
+    }
+    return this.context.currentTime - (this.context.baseLatency || 0) - (this.context.outputLatency || 0);
   }
 }

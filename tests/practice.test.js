@@ -1,9 +1,55 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
-import {EXERCISES,READING_II_CELLS,READING_II_COMBINATIONS,validatePattern,readCollection,clone,stepEvents,stepDuration} from '../dist/js/model.js';
-import {renderBar} from '../dist/js/notation.js';
-import {DrumPlayer} from '../dist/js/audio.js';
+import {html,entry,stylesheet,load} from './built-app.js';
+
+const {EXERCISES,READING_II_CELLS,READING_II_COMBINATIONS,validatePattern,readCollection,clone,stepEvents,stepDuration}=await load('model.js');
+const {renderBar}=await load('notation.js');
+const {DrumPlayer}=await load('audio.js');
+const {PadSession}=await load('pad-session.js');
+const {PadCalibration}=await load('pad-timing.js');
+const {PadClock,parsePadPacket}=await load('serial.js');
+
+test('calibration needs six distinct clicks and resists isolated timing errors',()=>{
+  const calibration=new PadCalibration();
+  for (const [beat,offset] of [60,58,59,-145,61,62,57,60].entries()) {
+    calibration.strike(beat*750+offset);
+    if(beat<5) assert.equal(calibration.result,undefined);
+  }
+  calibration.strike(195);
+  calibration.strike(1500+300);
+  assert.equal(calibration.count,8);
+  assert.deepEqual(calibration.result,{correction:60,variation:2});
+});
+
+test('pad scoring matches each target once and leaves a grace period for serial delivery',()=>{
+  const practice=new PadSession([1,0,1,1,1,0,0,0],120);
+  assert.equal(practice.strike(-250),undefined,'warm-up hits do not count');
+  assert.equal(practice.strike(-40).hit.grade,'early');
+  assert.equal(practice.strike(10).hit.grade,'extra','a target only accepts one hit');
+  assert.equal(practice.strike(125).hit.grade,'extra','a hit in a rest is extra');
+  assert.equal(practice.strike(255).hit.grade,'onTime');
+  assert.equal(practice.advance(495),false);
+  assert.equal(practice.strike(425).hit.grade,'late');
+  assert.equal(practice.advance(610),false);
+  assert.equal(practice.advance(650),true);
+  assert.equal(practice.grades.get(4),'missed');
+  assert.equal(practice.advance(800),false);
+  assert.deepEqual(practice.totals,{onTime:1,early:1,late:1,missed:1,extra:2});
+  assert.equal(practice.strike(1000),undefined,'hits after the final bar do not count');
+});
+
+test('both Arduino formats normalize to the same onset and the clock tolerates delayed delivery and reset',()=>{
+  const csv=parsePadPacket('1,743,1000\r');
+  const legacy=parsePadPacket('GOLPE | intensidad: 743/1023 | tiempo: 1015 ms');
+  assert.deepEqual(csv,{peak:743,onset:1000});
+  assert.deepEqual(legacy,csv);
+  for (const line of ['Piezo listo. Golpea el pad.','1,1024,3','1,5,4294967296','1,2','2,500,600']) assert.equal(parsePadPacket(line),null);
+  const clock=new PadClock();
+  assert.equal(clock.time(csv,2015),2000);
+  assert.equal(clock.time({peak:743,onset:1100},2145),2100);
+  assert.equal(clock.time({peak:743,onset:10},3015),3000);
+});
 
 test('all ten transcriptions match the kick placements on the supplied sheet',()=>{
   const expected=[[1,3],[1,3],[1,1.5],[1,2],[1,2.5],[1,3,3.5],[1,3.5],[1,4.5],[1,2.5,3.5],[1,3.5,4.5]];
@@ -69,7 +115,7 @@ test('count-in has only four clicks, and click-only excludes all drums',()=>{
 });
 
 class FakeNode {
-  gain={value:1,setValueAtTime(){},exponentialRampToValueAtTime(){},setTargetAtTime(value){this.value=value;}};
+  gain={value:1,setValueAtTime(value){this.value=value;},exponentialRampToValueAtTime(){},setTargetAtTime(value){this.value=value;}};
   frequency={value:0};
   connect(){} disconnect(){this.disconnected=true;}
   start(time){this.startedAt=time;} stop(){}
@@ -82,6 +128,46 @@ class FakeContext {
   createOscillator(){const node=new FakeNode();this.sources.push(node);return node;}
   createBufferSource(){const node=new FakeNode();this.sources.push(node);return node;}
 }
+test('muting and restoring metronome audio keeps the count-in and practice on the same clock',async()=>{
+  const player=new DrumPlayer();
+  player.context=new FakeContext();
+  player.buffers={hihat:{},snare:{},kick:{}};
+  player.bpm=120;
+  player.drums=false;
+  player.metronome=true;
+  try {
+    player.setMetronomeMuted(true);
+    await player.start(EXERCISES[0],true);
+    const click=player.trackGains.click.gain;
+    assert.equal(click.value,0);
+    assert.equal(player.events[0].step,-16);
+    for(let tick=1;tick<=42;tick++){player.context.currentTime=tick*.05;player.schedule();}
+    assert.equal(player.currentEvent().step,0);
+    player.setVolume('click',.6);
+    assert.equal(click.value,0);
+    player.setMetronomeMuted(false);
+    assert.equal(click.value,.6);
+    assert.equal(player.running,true);
+    assert.equal(player.startTime,.08);
+  } finally {player.stop();}
+});
+test('replaying detected hits uses their timestamps and waits for the last sample',async()=>{
+  const player=new DrumPlayer();
+  player.context=new FakeContext();
+  player.buffers={hihat:{},snare:{duration:.2},kick:{}};
+  let ended=false;
+  player.onend=()=>{ended=true;};
+  try {
+    await player.replayHits([{time:-.04,gain:.5},{time:.197,gain:.9},{time:.66,gain:.7}],.75);
+    const sources=player.context.sources;
+    assert.ok(sources.every(source=>source.buffer===player.buffers.snare));
+    assert.deepEqual(sources.map(source=>+source.startedAt.toFixed(3)),[.08,.317,.78]);
+    player.context.currentTime=.97;player.schedule();
+    assert.equal(ended,false);
+    player.context.currentTime=.99;player.schedule();
+    assert.equal(ended,true);
+  } finally {player.stop();}
+});
 test('audio loads real bundled WAVs and schedules an exact bar without timing drift',async()=>{
   globalThis.window={AudioContext:FakeContext};
   const originalFetch=globalThis.fetch;
@@ -158,9 +244,12 @@ test('notation contains exactly the played notes, including custom accents in la
   }
   assert.match(renderBar(EXERCISES[4]),/data-flag-direction="up"[^>]+c12,-5 15,-12 8,-22/);
 });
-test('production output is self-contained and includes reference sheet and sample attribution',()=>{
-  const html=readFileSync('dist/index.html','utf8');
+test('production output includes samples and their attribution and leaves out the reference sheet',()=>{
   for(const match of html.matchAll(/(?:src|href)="\.\/([^"#]+)"/g))assert.ok(existsSync(`dist/${match[1]}`),match[1]);
+  for(const file of ['original-sheet.png','ejercicios-de-lectura-i.pdf']) {
+    assert.ok(!html.includes(file),file);
+    assert.ok(!existsSync(`dist/assets/${file}`),file);
+  }
   assert.ok(existsSync('dist/assets/sounds/LICENSE'));
   for(const sound of ['kick','snare','hihat'])assert.ok(readFileSync(`dist/assets/sounds/${sound}.wav`).length>1000);
 });
@@ -174,10 +263,14 @@ test('the PWA launches under the deployment subdirectory and caches the assets n
   assert.equal(manifest.display,'standalone');
   const worker=readFileSync('dist/sw.js','utf8');
   const files=JSON.parse(worker.match(/^const FILES = (.+);$/m)[1]);
+  const jsDirectory=new URL('.',entry).pathname.split('/').at(-2);
+  assert.match(jsDirectory,/^js-[a-f0-9]{16}$/);
+  assert.match(stylesheet,/^style-[a-f0-9]{16}\.css$/);
+  assert.ok(!files.some(file=>file.startsWith('js/')),'legacy module URLs cannot serve a different build');
   const required=[
-    'index.html','style.css','manifest.webmanifest','js/app.js','js/model.js',
+    'index.html',stylesheet,'manifest.webmanifest',
+    ...['app','audio','i18n','model','notation','pad','pad-session','pad-timing','serial'].map(name=>`${jsDirectory}/${name}.js`),
     'assets/sounds/kick.wav','assets/sounds/snare.wav','assets/sounds/hihat.wav',
-    'assets/original-sheet.png','assets/ejercicios-de-lectura-i.pdf',
     ...manifest.icons.map(icon=>icon.src.replace(/^\.\//,'')),
   ];
   for(const path of required) {

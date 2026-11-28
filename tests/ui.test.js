@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
 import {JSDOM} from 'jsdom';
-import {DrumPlayer} from '../dist/js/audio.js';
-import {EXERCISES,clone} from '../dist/js/model.js';
-import {renderBar} from '../dist/js/notation.js';
-import {en,es,getLocale,setLocale,t,plural,LocalizedError} from '../dist/js/i18n.js';
+import {html,load} from './built-app.js';
 
-const html=readFileSync(new URL('../dist/index.html',import.meta.url),'utf8');
+const {DrumPlayer}=await load('audio.js');
+const {EXERCISES,clone}=await load('model.js');
+const {renderBar}=await load('notation.js');
+const {PadClock}=await load('serial.js');
+const {en,es,getLocale,setLocale,t,plural,LocalizedError}=await load('i18n.js');
+
 let run=0;
 function setup() {
   const dom=new JSDOM(html,{url:'http://localhost:8000/',pretendToBeVisual:true});
@@ -18,14 +19,203 @@ function setup() {
   globalThis.confirm=()=>true;
   dom.window.HTMLElement.prototype.scrollIntoView=()=>{};
   dom.window.HTMLAnchorElement.prototype.click=()=>{};
+  // JSDOM models the open state but leaves the native modal methods unimplemented.
+  dom.window.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
+  dom.window.HTMLDialogElement.prototype.close=function(){this.open=false;this.dispatchEvent(new dom.window.Event('close'));};
   return {
     dom,
     byId:id=>dom.window.document.getElementById(id),
     change:id=>dom.window.document.getElementById(id).dispatchEvent(new dom.window.Event('change')),
-    boot:()=>import(`../dist/js/app.js?test=${run++}`),
+    boot:()=>load(`app.js?test=${run++}`),
   };
 }
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
+
+test('opening Pad Arduino directly initializes the Spanish view, tempo slider and settings',async()=>{
+  const {dom,byId,boot}=setup();
+  try {
+    dom.reconfigure({url:'http://localhost:8000/#pad'});
+    localStorage.removeItem('bata.locale.v1');
+    const fallback=document.createElement('span');
+    fallback.dataset.i18n='pad.unknown';
+    fallback.textContent='Original label';
+    document.body.append(fallback);
+    await boot();
+    assert.equal(byId('library-screen').hidden,true);
+    assert.equal(byId('pad-screen').hidden,false);
+    assert.equal(byId('pad-link').getAttribute('aria-current'),'page');
+    assert.equal(fallback.textContent,'Original label');
+    assert.equal(byId('pad-title').textContent,'Práctica con pad');
+    assert.equal(byId('pad-settings').textContent,'Calibración');
+    assert.equal(byId('pad-feedback-title').textContent,'Precisión rítmica');
+    assert.equal(byId('pad-metronome').checked,true);
+    assert.equal(byId('pad-metronome').labels[0].textContent.trim(),'Metrónomo');
+    assert.equal(byId('pattern-name').textContent,'Ejercicio A');
+    byId('pad-bpm').value='112';
+    byId('pad-bpm').dispatchEvent(new dom.window.Event('input'));
+    assert.equal(byId('pad-bpm-value').textContent,'112 BPM');
+    byId('pad-settings').click();
+    assert.equal(byId('pad-settings-dialog').open,true);
+    assert.equal(byId('pad-settings-heading').textContent,'Ajustes de calibración');
+  }finally{dom.window.close();}
+});
+
+test('the pad screen reads split serial packets and shares a scored performance between both views',async()=>{
+  const {dom,byId,change,boot}=setup();
+  const {start,outputTime,replayHits}=DrumPlayer.prototype;
+  let serial, opened, closed=false, audioTime=1, nextFrame, replay;
+  const readable = new ReadableStream({start(controller){serial=controller;}});
+  const bytes = new TextEncoder();
+  Object.defineProperty(dom.window.navigator,'serial',{value:{
+    requestPort:async()=>({
+      readable,
+      open:async options=>{opened=options;},
+      close:async()=>{closed=true;},
+    }),
+  }});
+  try {
+    globalThis.requestAnimationFrame=callback=>{nextFrame=callback;};
+    DrumPlayer.prototype.start=async function(pattern,countIn){
+      assert.equal(pattern.id,'reading-ii-combination-3');
+      assert.equal(countIn,true);
+      assert.equal(this.metronome,true);
+      assert.equal(this.drums,false);
+      this.startTime=1;
+      this.running=true;
+      return true;
+    };
+    DrumPlayer.prototype.outputTime=()=>audioTime;
+    DrumPlayer.prototype.replayHits=async function(hits,duration){replay={hits,duration};this.running=true;return true;};
+    await boot();
+    byId('reading-ii-combinations').lastElementChild.click();
+    dom.reconfigure({url:'http://localhost:8000/#pad'});
+    dom.window.dispatchEvent(new dom.window.HashChangeEvent('hashchange'));
+    assert.equal(byId('library-screen').hidden,true);
+    assert.equal(byId('pad-link').getAttribute('aria-current'),'page');
+    assert.equal(byId('pad-pattern').value,'reading-ii-combination-3');
+    byId('pad-connect').click();await settle();
+    assert.deepEqual(opened,{baudRate:115200});
+    byId('pad-start').click();await settle();
+    assert.equal(document.activeElement,byId('pad-display'));
+    assert.match(byId('pad-position').textContent,/Count-in/);
+    audioTime=4.015;
+    serial.enqueue(bytes.encode('Piezo listo. Golpea el pad.\r\n1,7'));
+    serial.enqueue(bytes.encode('91,1000\r\n'));
+    await settle();
+    assert.equal(byId('pad-onTime').textContent,'1');
+    assert.equal(byId('pad-peak-value').textContent,'791');
+    assert.equal(byId('pad-played-score').querySelector('[data-step="0"]').dataset.grade,'onTime');
+    byId('pad-lane-view').click();
+    assert.equal(byId('pad-staff').hidden,true);
+    assert.equal(byId('pad-lane').querySelector('.pad-lane-hit').dataset.grade,'onTime');
+    audioTime=4.1875;
+    const space=new dom.window.KeyboardEvent('keydown',{code:'Space',bubbles:true});
+    Object.defineProperty(space,'timeStamp',{value:performance.now()});
+    byId('pad-display').dispatchEvent(space);
+    assert.equal(byId('pad-extra').textContent,'1');
+    audioTime=4.5025;byId('pad-test').click();
+    audioTime=4.6;nextFrame();
+    assert.equal(byId('pad-missed').textContent,'1');
+    byId('language').value='es-AR';change('language');
+    assert.equal(byId('pad-judgment').textContent,'Nota omitida');
+    audioTime=4.81;byId('pad-test').click();
+    audioTime=16.1;nextFrame();
+    assert.match(byId('pad-position').textContent,/Tocaste 3 de \d+ notas/);
+    assert.equal(byId('pad-results-dialog').open,true);
+    assert.equal(byId('pad-result-early').textContent,'1');
+    assert.equal(byId('pad-result-late').textContent,'1');
+    assert.equal(byId('pad-results-bars').rows.length,4);
+    const feedback=byId('pad-judgment').textContent;
+    serial.enqueue(bytes.encode('1,810,13000\r\n'));
+    await settle();
+    assert.equal(byId('pad-judgment').textContent,feedback);
+    byId('pad-results-replay').click();await settle();
+    assert.equal(replay.duration,12);
+    assert.equal(replay.hits.length,4,'includes the extra hit');
+    assert.equal(replay.hits[0].gain,791/1023);
+    assert.ok(Math.abs(replay.hits[2].time-.5025)<.003,'preserves the early timing');
+    assert.match(byId('pad-results-replay').textContent,/Detener audio/);
+    byId('pad-results-close').click();
+    assert.match(byId('pad-results-replay').textContent,/Escuchar mis golpes/);
+    byId('pad-test').click();
+    assert.equal(byId('pad-judgment').textContent,feedback);
+    assert.equal(byId('pad-extra').textContent,'1');
+    byId('pad-staff-view').click();
+    byId('pad-prev-bar').click();
+    assert.equal(byId('pad-position').textContent,'Compás 3 / 4');
+    byId('pad-results').click();
+    assert.match(byId('pad-results-summary').textContent,/Tocaste 3 de \d+ notas/);
+    byId('pad-results-close').click();
+    byId('pad-connect').click();await settle();
+    assert.equal(closed,true);
+    assert.equal(readable.locked,false);
+    dom.reconfigure({url:'http://localhost:8000/'});
+    dom.window.dispatchEvent(new dom.window.HashChangeEvent('hashchange'));
+    assert.equal(byId('pad-screen').hidden,true);
+    assert.equal(byId('library-screen').hidden,false);
+    assert.equal(byId('pattern-name').textContent,'Combinación 3');
+  } finally {
+    DrumPlayer.prototype.start=start;
+    DrumPlayer.prototype.outputTime=outputTime;
+    DrumPlayer.prototype.replayHits=replayHits;
+    dom.window.close();
+  }
+});
+
+test('calibration suggests a correction for USB hits and the tempo slider updates immediately',async()=>{
+  const {dom,byId,change,boot}=setup();
+  const {start,outputTime}=DrumPlayer.prototype;
+  const originalClock=PadClock.prototype.time;
+  let serial,audioTime=1,nextFrame;
+  const readable=new ReadableStream({start(controller){serial=controller;}});
+  const send=step=>serial.enqueue(new TextEncoder().encode(`1,791,${1000+step*750}\n`));
+  Object.defineProperty(dom.window.navigator,'serial',{value:{
+    requestPort:async()=>({readable,open:async()=>{},close:async()=>{}}),
+  }});
+  try {
+    PadClock.prototype.time=(_,received)=>received;
+    globalThis.requestAnimationFrame=callback=>{nextFrame=callback;};
+    DrumPlayer.prototype.start=async function(){this.startTime=1;this.running=true;return true;};
+    DrumPlayer.prototype.outputTime=()=>audioTime;
+    dom.reconfigure({url:'http://localhost:8000/#pad'});
+    await boot();
+    assert.equal(byId('pad-bpm').type,'range');
+    byId('pad-bpm').value='160';
+    byId('pad-bpm').dispatchEvent(new dom.window.Event('input'));
+    assert.equal(byId('pad-bpm-value').textContent,'160 BPM');
+    assert.equal(byId('pad-tempo-note').hidden,false);
+    byId('pad-bpm').value='80';change('pad-bpm');
+    byId('pad-settings').click();
+    assert.equal(byId('pad-calibrate').disabled,true);
+    byId('pad-settings-close').click();
+    byId('pad-connect').click();await settle();
+    byId('pad-settings').click();
+    byId('pad-correction').value='20';change('pad-correction');
+    byId('pad-calibrate').click();await settle();
+    for(let beat=0;beat<8;beat++) {
+      audioTime=4+beat*.75+.060;
+      send(beat);await settle();
+    }
+    audioTime=10.1;nextFrame();
+    assert.match(byId('pad-calibration-status').textContent,/Suggested correction: \+60 ms/);
+    assert.equal(byId('pad-correction').value,'20','suggestions require applying');
+    byId('pad-use-calibration').click();
+    assert.equal(localStorage.getItem('bata.pad-correction.v1'),'60');
+    byId('pad-settings-close').click();
+    audioTime=1;
+    byId('pad-start').click();await settle();
+    audioTime=4.06;send(10);await settle();
+    assert.equal(byId('pad-onTime').textContent,'1','the USB hit is corrected by 60 ms');
+    audioTime=4.435;byId('pad-test').click();
+    assert.equal(byId('pad-offTime').textContent,'1','keyboard hits keep their original timing');
+    byId('pad-connect').click();await settle();
+  } finally {
+    DrumPlayer.prototype.start=start;
+    DrumPlayer.prototype.outputTime=outputTime;
+    PadClock.prototype.time=originalClock;
+    dom.window.close();
+  }
+});
 
 test('a first visit opens in Argentine Spanish with metronome and count-in off',async()=>{
   const {dom,byId,boot}=setup();
@@ -175,6 +365,9 @@ test('both dictionaries have the same keys and interpolation parameters',()=>{
   for(const key of Object.keys(en)) {
     const parameters=text=>[...text.matchAll(/\{(\w+)\}/g)].map(match=>match[1]).sort();
     assert.deepEqual(parameters(es[key]),parameters(en[key]),key);
+  }
+  for(const [,key] of html.matchAll(/data-i18n(?:-aria|-placeholder|-alt)?="([^"]+)"/g)) {
+    assert.ok(Object.hasOwn(en,key),`Missing translation for ${key}`);
   }
 });
 

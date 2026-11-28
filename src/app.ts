@@ -1,12 +1,15 @@
-import {t, soundName, plural, getLocale, initializeLocale, setLocale, LocalizedError, GLOSSARY, type MessageKey, type TranslationParams, type Locale} from './i18n.js';
+import {en, t, soundName, plural, getLocale, initializeLocale, setLocale, LocalizedError, GLOSSARY, type MessageKey, type TranslationParams, type Locale} from './i18n.js';
 import {EXERCISES, READING_II_CELLS, READING_II_COMBINATIONS, INSTRUMENTS, clone, validatePattern, readCollection, type Pattern, type Instrument, type Sound} from './model.js';
 import {DrumPlayer} from './audio.js';
 import {renderBar} from './notation.js';
+import {PadPractice} from './pad.js';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 const input = (id: string) => $<HTMLInputElement>(id);
 const button = (id: string) => $<HTMLButtonElement>(id);
 const player = new DrumPlayer();
+const pad = new PadPractice(player);
+const showingPad = () => !$('pad-screen').hidden;
 const storageKey = 'bata.grooves.v1';
 let custom: Pattern[] = [], selected = EXERCISES[0], draft: Pattern | null = null;
 let resolution = 2, pending = false, generation = 0, taps: number[] = [], previewing = false;
@@ -70,7 +73,7 @@ function renderPattern(pattern: Pattern, isDraft=false) {
   renderScore(pattern);
 }
 function clearPosition() {
-  document.querySelectorAll('.active,.current').forEach(el=>el.classList.remove('active','current'));
+  $('library-screen').querySelectorAll('.active,.current').forEach(el=>el.classList.remove('active','current'));
   lastStep=null; renderPosition();
 }
 function stop() {
@@ -105,8 +108,14 @@ async function start(pattern: Pattern, preview=false) {
   } catch(error) {if(token===generation) {stop();failure(error);}}
   finally {if(token===generation) {pending=false;button('play').disabled=false;renderTransport();}}
 }
-player.onend=()=>{stop();message('status.finished');};
-player.oninterrupt=()=>{stop();message('status.interrupted');};
+player.onend=()=>{
+  if(showingPad()) pad.stopReplay();
+  else {stop();message('status.finished');}
+};
+player.oninterrupt=()=>{
+  if(showingPad()) pad.stop('status.interrupted');
+  else {stop();message('status.interrupted');}
+};
 button('play').onclick=()=>player.running||pending?stop():void start(draft??selected,Boolean(draft));
 input('bpm').onchange=()=>setTempo(Number(input('bpm').value));
 input('tempo-slider').oninput=()=>setTempo(Number(input('tempo-slider').value));
@@ -125,13 +134,14 @@ for(const [id,delta] of [['previous',-1],['next',1]] as const) button(id).onclic
   const all=allPatterns(), index=all.findIndex(p=>p.id===selected.id); select(all[(index+delta+all.length)%all.length]);
 };
 function frame() {
-  if(player.running) {
+  if(showingPad()) pad.frame();
+  else if(player.running) {
     const event=player.currentEvent();
     if(event) {
       const beat=Math.floor((event.step<0?event.step+16:event.step%16)/4);
       $('beat-lights').querySelectorAll('span').forEach((el,i)=>el.classList.toggle('active',i===beat));
       lastStep=event.step; renderPosition();
-      document.querySelectorAll<HTMLElement>('.notation-bar').forEach((el,i)=>{
+      $('score').querySelectorAll<HTMLElement>('.notation-bar').forEach((el,i)=>{
         const active=event.step>=0 && i===Math.floor(event.step/16); el.classList.toggle('active',active);
         if(active) el.querySelector<HTMLElement>('.playhead')!.style.left=`${(82+(event.step%16)*25)/510*100}%`;
       });
@@ -142,9 +152,32 @@ function frame() {
 }
 requestAnimationFrame(frame);
 document.addEventListener('keydown',event=>{
-  if(event.code==='Space' && !event.repeat && !(event.target instanceof HTMLElement && event.target.closest('input,select,textarea,button,summary,a'))) {event.preventDefault();button('play').click();}
+  if(event.code!=='Space' || event.repeat || (event.target instanceof HTMLElement && event.target.closest('input,select,textarea,button,summary,a'))) return;
+  event.preventDefault();
+  if(showingPad()) pad.strike(event.timeStamp || performance.now());
+  else button('play').click();
 });
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&(player.running||pending)){stop();message('status.background');}});
+document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden) return;
+  if(showingPad()) pad.stop('status.background');
+  else if(player.running||pending){stop();message('status.background');}
+});
+
+function showScreen(focus=false) {
+  const next = window.location.hash === '#pad';
+  if (next === showingPad()) return;
+  if (next && (player.running || pending)) stop();
+  if (!next) pad.leave();
+  $('library-screen').hidden = $('new-groove').hidden = next;
+  $('pad-screen').hidden = !next;
+  $('library-link').toggleAttribute('aria-current', !next);
+  $('pad-link').toggleAttribute('aria-current', next);
+  $(next ? 'pad-link' : 'library-link').setAttribute('aria-current', 'page');
+  if (next) pad.show(selected);
+  renderPageTitle();
+  if (focus) $(next ? 'pad-title' : 'pattern-name').focus({preventScroll: true});
+}
+window.addEventListener('hashchange',()=>showScreen(true));
 
 function openEditor(blank=false) {
   stop(); draft=blank ? {id:uid(),name:t('pattern.new'),description:t('pattern.custom'),bars:1,bpm:player.bpm,tracks:{hihat:Array(16).fill(0),snare:Array(16).fill(0),kick:Array(16).fill(0)}} : clone(selected);
@@ -188,8 +221,8 @@ function renderGrid() {
   $('step-grid').replaceChildren(fragment); renderPattern(draft,true);
 }
 async function audition(track: Instrument) {
-  if(player.running||pending) return;
-  try {await player.prepare();if(player.running||pending)return;const source=player.context.createBufferSource(),gain=player.context.createGain();source.buffer=player.buffers![track];gain.gain.value=player.mix[track]*.5;source.connect(gain);gain.connect(player.context.destination);source.start();source.onended=()=>gain.disconnect();}catch(error){failure(error);}
+  if(showingPad()||player.running||pending) return;
+  try {await player.prepare();if(showingPad()||player.running||pending)return;const source=player.context.createBufferSource(),gain=player.context.createGain();source.buffer=player.buffers![track];gain.gain.value=player.mix[track]*.5;source.connect(gain);gain.connect(player.context.destination);source.start();source.onended=()=>gain.disconnect();}catch(error){failure(error);}
 }
 $<HTMLSelectElement>('resolution').onchange=()=>{
   const next=Number($<HTMLSelectElement>('resolution').value);
@@ -249,6 +282,7 @@ for(const [english,spanish] of GLOSSARY) {
 }
 try{const stored=localStorage.getItem(storageKey);if(stored)custom=readCollection(stored,{allowEmpty:true});}catch{message('error.savedGrooves',{},true);}
 applyLocale();
+showScreen();
 
 function renderTransport() {
   button('play').textContent=t(pending?'action.cancel':player.running?'action.stop':'action.play');
@@ -259,15 +293,20 @@ function renderPosition() {
   const beat=Math.floor((lastStep<0?lastStep+16:lastStep%16)/4)+1;
   $('position').textContent=lastStep<0?t('transport.countPosition',{beat}):t('transport.position',{bar:Math.floor(lastStep/16)+1,beat});
 }
+function renderPageTitle() {
+  document.title=showingPad()?`Bata · ${t('pad.title')}`:t('app.title');
+}
 function applyLocale() {
   document.documentElement.lang=getLocale();
-  document.title=t('app.title');
+  renderPageTitle();
   document.querySelector<HTMLMetaElement>('meta[name="description"]')!.content=t('app.description');
   const attributes = {'i18n':'textContent','i18nAria':'aria-label','i18nPlaceholder':'placeholder','i18nAlt':'alt'} as const;
   for(const [dataKey,attribute] of Object.entries(attributes)) {
     const selector='data-'+dataKey.replace(/[A-Z]/g,char=>'-'+char.toLowerCase());
     document.querySelectorAll<HTMLElement>(`[${selector}]`).forEach(element=>{
-      const text=t(element.dataset[dataKey] as MessageKey);
+      const key=element.dataset[dataKey];
+      if(!key || !Object.hasOwn(en,key))return;
+      const text=t(key as MessageKey);
       if(attribute==='textContent')element.textContent=text;else element.setAttribute(attribute,text);
     });
   }
@@ -277,6 +316,7 @@ function applyLocale() {
   if(draft)renderGrid();else renderPattern(selected);
   renderTransport();renderPosition();
   message(statusMessage.key,statusMessage.params,statusMessage.error);
+  pad.renderLocale();
 }
 $<HTMLSelectElement>('language').onchange=()=>{setLocale($<HTMLSelectElement>('language').value as Locale);applyLocale();};
 

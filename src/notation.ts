@@ -8,10 +8,10 @@ function rest(x: number,y: number,duration: number) {
   if (duration === 4) return `<path d="M${x+2},${y-11}l-5,8 6,6 -5,4 3,5 -7,-3 3,-6 -5,-6z" fill="currentColor" stroke="none"/>`;
   return `<circle cx="${x-2}" cy="${y-3}" r="2.5" fill="currentColor"/><path d="M${x-2},${y-3}q6,3 8,-4l-7,19" fill="none"/>${duration===1?`<circle cx="${x-4}" cy="${y+3}" r="2.5" fill="currentColor"/>`:''}`;
 }
-export function renderBar(pattern: Pattern,bar=0) {
+export function renderBar(pattern: Pattern,bar=0,voice?: 'snare') {
   const offset=bar*16, x=(step: number)=>82+step*25;
   const hasNotes = (track: Instrument) => pattern.tracks[track].slice(offset,offset+16).some(Boolean);
-  const snareOnly = hasNotes('snare') && !hasNotes('hihat') && !hasNotes('kick');
+  const snareOnly = voice === 'snare' || (hasNotes('snare') && !hasNotes('hihat') && !hasNotes('kick'));
   const description = INSTRUMENTS.map(track => {
     const beats = pattern.tracks[track].slice(offset,offset+16).flatMap((value,step) => {
       const subdivision = ['', ' e', ' &', ' a'][step%4];
@@ -21,7 +21,8 @@ export function renderBar(pattern: Pattern,bar=0) {
     return t('score.track',{sound:track,beats:beats.join(', ') || t('note.rests')});
   }).join('. ');
   const label=t('score.label',{bar:bar+1,description}).replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;').replaceAll('>','&gt;');
-  let svg = `<svg viewBox="0 0 510 195" role="img" aria-label="${label}" xmlns="http://www.w3.org/2000/svg"><g stroke="currentColor" stroke-width="1.3">`;
+  const viewBox = voice ? '0 12 510 146' : '0 0 510 195';
+  let svg = `<svg viewBox="${viewBox}" role="img" aria-label="${label}" xmlns="http://www.w3.org/2000/svg"><g stroke="currentColor" stroke-width="1.3">`;
   for (let y=66;y<=106;y+=10) svg+=`<path d="M20,${y}H493" opacity=".45"/>`;
   svg+='<path d="M30,76v20m6,-20v20" stroke-width="4"/><path d="M493,66v40"/>';
   svg+='<g fill="currentColor" stroke="none" font-family="Georgia,serif" font-size="25" font-weight="bold"><text x="48" y="83">4</text><text x="48" y="105">4</text></g>';
@@ -77,7 +78,7 @@ export function renderBar(pattern: Pattern,bar=0) {
     }
   }
   svg+='</g><g fill="currentColor" font-family="system-ui,sans-serif" font-size="12" opacity=".6">';
-  const subdivision = Object.values(pattern.tracks).some(steps=>steps.slice(offset,offset+16).some((value,i)=>i%2&&value)) ? 1 : 2;
-  for(let s=0;s<16;s+=subdivision) svg+=`<text x="${x(s)}" y="184" text-anchor="middle">${s%4===0?s/4+1:s%4===2?'&amp;':s%4===1?'e':'a'}</text>`;
+  const subdivision = voice || Object.values(pattern.tracks).some(steps=>steps.slice(offset,offset+16).some((value,i)=>i%2&&value)) ? 1 : 2;
+  for(let s=0;s<16;s+=subdivision) svg+=`<text x="${x(s)}" y="${voice ? 147 : 184}" text-anchor="middle">${s%4===0?s/4+1:s%4===2?'&amp;':s%4===1?'e':'a'}</text>`;
   return svg+'</g></svg>';
 }

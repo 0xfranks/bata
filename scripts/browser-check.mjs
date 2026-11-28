@@ -42,9 +42,31 @@ try {
   await call('session.subscribe',{events:['log.entryAdded']});
   context=(await call('browsingContext.create',{type:'tab'})).context;
   await call('browsingContext.activate',{context});
-  await call('browsingContext.navigate',{context,url,wait:'complete'});
+  await call('browsingContext.navigate',{context,url:new URL('#pad',url).href,wait:'complete'});
+  // Simulate a hard reload when this dedicated profile still has a legacy build.
+  const modulePath=()=>evaluate(`new URL(document.querySelector('script[type="module"]').src).pathname`);
+  const versionedModule=/\/js-[a-f0-9]{16}\/app\.js$/;
+  if (!versionedModule.test(await modulePath())) {
+    await call('browsingContext.reload',{context,ignoreCache:true,wait:'complete'});
+  }
+  assert.match(await modulePath(),versionedModule);
   // Only use this check with the dedicated test profile described in the README.
   const originalStorage=await evaluate(`({grooves:localStorage.getItem('bata.grooves.v1'),locale:localStorage.getItem('bata.locale.v1')})`);
+  await change('language','es-AR');
+  assert.ok(await evaluate(`!document.getElementById('pad-screen').hidden && document.getElementById('library-screen').hidden`));
+  assert.equal(await evaluate(`document.getElementById('pad-settings').textContent`),'Calibración');
+  assert.equal(await evaluate(`document.getElementById('pad-feedback-title').textContent`),'Precisión rítmica');
+  await evaluate(`(()=>{
+    const tempo=document.getElementById('pad-bpm');
+    tempo.value='115';
+    tempo.dispatchEvent(new Event('input',{bubbles:true}));
+    return true;
+  })()`);
+  assert.equal(await evaluate(`document.getElementById('pad-bpm-value').textContent`),'115 BPM');
+  await click('#pad-settings');
+  assert.equal(await evaluate(`document.getElementById('pad-settings-dialog').open`),true);
+  await click('#pad-settings-close');
+  await click('#library-link');await pause(100);
   await mkdir('test-results/browser',{recursive:true});
   const results={layouts:[]};
   try {
@@ -59,7 +81,7 @@ try {
     }
     await resize(1280);
     await evaluate(`(async()=>{
-      const {DrumPlayer}=await import('./js/audio.js');window.qaEvents=[];
+      const {DrumPlayer}=await import(new URL('audio.js',document.querySelector('script[type="module"]').src));window.qaEvents=[];
       const hit=DrumPlayer.prototype.hit;
       DrumPlayer.prototype.hit=function(name,velocity,time){qaEvents.push({name,velocity,time});return hit.call(this,name,velocity,time);};
       const start=DrumPlayer.prototype.start;
@@ -95,9 +117,88 @@ try {
     assert.ok(results.editor.scroll<=375&&results.editor.grid>results.editor.visibleGrid,JSON.stringify(results.editor));
     await evaluate(`document.getElementById('editor').scrollIntoView({block:'start'})`);await screenshot('es-AR-editor');
     await change('language','en');assert.equal(await evaluate('document.getElementById("groove-name").value'),'Práctica de prueba');
+    await click('#pad-link');await pause(100);
+    assert.equal(await evaluate('location.hash'),'#pad');
+    for(const width of [320,375,768,1280]) {
+      await resize(width);
+      for(const view of ['staff','lane']) {
+        await click(`#pad-${view}-view`);
+        const layout=await evaluate(`({width:innerWidth,scroll:document.documentElement.scrollWidth,visible:!document.getElementById('pad-${view}').hidden})`);
+        assert.ok(layout.visible&&layout.scroll<=width,JSON.stringify(layout));
+        if(width===375||width===1280){await evaluate('window.scrollTo(0,0)');await pause(150);await screenshot(`pad-${view}-${width}`);}
+      }
+    }
+    await evaluate(`(async()=>{
+      const {DrumPlayer}=await import(new URL('audio.js',document.querySelector('script[type="module"]').src));
+      const start=DrumPlayer.prototype.start;
+      DrumPlayer.prototype.start=function(...args){window.qaPlayer=this;return start.apply(this,args);};
+      return true;
+    })()`);
+    await evaluate(`(()=>{
+      const readable=new ReadableStream();
+      Object.defineProperty(navigator,'serial',{value:{
+        requestPort:async()=>({readable,open:async()=>{},close:async()=>{}}),
+      }});
+      return true;
+    })()`);
+    await change('language','en');await click('#pad-connect');
+    await change('pad-bpm','120');
+    await click('#pad-metronome');
+    await click('#pad-start');
+    results.pad=await evaluate(`(async()=>{
+      const start=performance.now();
+      while(performance.now()-start<4500) {
+        if(window.qaPlayer?.running && qaPlayer.outputTime()>=qaPlayer.startTime+2) {
+          document.getElementById('pad-test').click();
+          return {
+            matched:document.getElementById('pad-onTime').textContent,
+            rendered:document.querySelector('.pad-lane-hit')?.dataset.grade,
+            clickGain:qaPlayer.trackGains.click.gain.value,
+          };
+        }
+        await new Promise(resolve=>setTimeout(resolve,4));
+      }
+      return {position:document.getElementById('pad-position').textContent};
+    })()`);
+    assert.deepEqual(results.pad,{matched:'1',rendered:'onTime',clickGain:0});
+    const padStart=await evaluate('qaPlayer.startTime');
+    await click('#pad-metronome');
+    assert.ok(await evaluate('qaPlayer.trackGains.click.gain.value > 0'));
+    assert.equal(await evaluate('qaPlayer.startTime'),padStart);
+    await click('#pad-staff-view');
+    assert.equal(await evaluate(`document.querySelector('#pad-played-score [data-step="0"]')?.dataset.grade`),'onTime');
+    await pause(8250);
+    assert.equal(await evaluate(`document.getElementById('pad-results-dialog').open`),true);
+    assert.match(await evaluate(`document.getElementById('pad-results-summary').textContent`),/^1 of \d+ notes hit$/);
+    await resize(375);await screenshot('pad-results-375');
+    await click('#pad-results-replay');
+    await pause(150);
+    const replay=await evaluate(`({running:qaPlayer.running, hiddenError:document.getElementById('pad-replay-error').hidden})`);
+    assert.deepEqual(replay,{running:true,hiddenError:true});
+    await click('#pad-results-close');await pause(100);
+    assert.equal(await evaluate('qaPlayer.running'),false);
+    await click('#pad-settings');
+    assert.equal(await evaluate(`document.getElementById('pad-settings-dialog').open`),true);
+    await screenshot('pad-settings-375');
+    await click('#pad-settings-close');
+    await change('language','es-AR');
+    for(const width of [320,349,375]) {
+      await resize(width,780);
+      await evaluate('window.scrollTo(0,0)');
+      const layout=await evaluate(`(()=>{
+        const rect=id=>document.getElementById(id).getBoundingClientRect();
+        const tops=['pad-start','pad-settings','pad-results'].map(id=>rect(id).top);
+        return {width:innerWidth,scroll:document.documentElement.scrollWidth,
+          scoreTop:rect('pad-display').top, actionSpread:Math.max(...tops)-Math.min(...tops),
+          connected:document.getElementById('pad-connection').classList.contains('is-connected')};
+      })()`);
+      assert.ok(layout.connected&&layout.scroll<=width&&layout.scoreTop<385&&layout.actionSpread<1,JSON.stringify(layout));
+      if(width===349)await screenshot('pad-connected-es-AR-349');
+    }
+    await click('#pad-connect');
     assert.deepEqual(errors,[]);results.errors=errors;
     await writeFile('test-results/browser/results.json',JSON.stringify(results,null,2));
-    console.log('PASS: both languages at 320/375/768/1280px, real Web Audio signal, live tempo, click-only, count-in, one-shot, custom save/reload and mobile editor.');
+    console.log('PASS: responsive layouts, real Web Audio signal, custom editor, pad scoring, results, and hit playback.');
     console.log('Screenshots and results: test-results/browser/');
   } finally {
     await evaluate(`(()=>{for(const [key,value] of Object.entries(${JSON.stringify(originalStorage)})){const name=key==='grooves'?'bata.grooves.v1':'bata.locale.v1';if(value===null)localStorage.removeItem(name);else localStorage.setItem(name,value);}return true;})()`);
