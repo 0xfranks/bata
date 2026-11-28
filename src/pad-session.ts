@@ -11,6 +11,40 @@ export interface PlayedHit {
   peak?: number;
 }
 
+const emptyMeasure = Array<number>(16).fill(0);
+
+export class FreePadTake {
+  readonly stepMs: number;
+  private counts = new Map<number, number[]>();
+  private cycle = 0;
+
+  constructor(bpm: number) {
+    this.stepMs = stepDuration(bpm) * 1000;
+  }
+
+  advance(cycle: number) {
+    if (cycle <= this.cycle) return false;
+    this.cycle = cycle;
+    return true;
+  }
+
+  strike(elapsed: number) {
+    if (elapsed < -this.stepMs / 2) return;
+    const step = Math.max(0, Math.round(elapsed / this.stepMs));
+    const cycle = Math.floor(step / 16);
+    const counts = [...(this.counts.get(cycle) ?? emptyMeasure)];
+    counts[step % 16]++;
+    this.counts.set(cycle, counts);
+    return true;
+  }
+
+  measures(live: boolean): readonly (readonly number[])[] {
+    const written = [...this.counts.keys()].filter(cycle => !live || cycle <= this.cycle).sort((a,b) => a-b);
+    if (live && written.at(-1) !== this.cycle) written.push(this.cycle);
+    return written.map(cycle => this.counts.get(cycle) ?? emptyMeasure);
+  }
+}
+
 export class PadSession {
   readonly targets: number[];
   readonly stepMs: number;

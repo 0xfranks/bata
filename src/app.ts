@@ -168,7 +168,7 @@ function showScreen(focus=false) {
   if (next === showingPad()) return;
   if (next && (player.running || pending)) stop();
   if (!next) pad.leave();
-  $('library-screen').hidden = $('new-groove').hidden = next;
+  $('library-screen').hidden = next;
   $('pad-screen').hidden = !next;
   $('library-link').toggleAttribute('aria-current', !next);
   $('pad-link').toggleAttribute('aria-current', next);

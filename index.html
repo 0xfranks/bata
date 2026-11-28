@@ -19,7 +19,7 @@
       <a id="library-link" href="#" aria-current="page" data-i18n="pad.library">Library</a>
       <a id="pad-link" href="#pad" data-i18n="pad.link">Arduino pad</a>
     </nav>
-    <div class="header-actions"><label class="language-picker"><span class="sr-only" data-i18n="language.label">Language / Idioma</span><select id="language"><option value="en" lang="en">English</option><option value="es-AR" lang="es-AR" selected>Español</option></select></label><button id="new-groove" class="quiet" data-i18n="action.create">+ Create groove</button></div>
+    <div class="header-actions"><label class="language-picker"><span class="sr-only" data-i18n="language.label">Language / Idioma</span><select id="language"><option value="en" lang="en">English</option><option value="es-AR" lang="es-AR" selected>Español</option></select></label></div>
   </header>
   <main id="library-screen">
     <aside class="library" aria-label="Exercise library" data-i18n-aria="library.label">
@@ -53,7 +53,7 @@
         <p id="status" class="status" role="status">Start at 80 BPM. Keep the hi-hat even.</p>
       </section>
 
-      <div class="utility-row"><button id="edit" class="quiet">Edit a copy</button><button id="export" class="text-button" data-i18n="action.export">Export groove</button><span class="small keyboard-tip" data-i18n="keyboard.hint">Space to play / stop</span></div>
+      <div class="utility-row"><button id="new-groove" class="quiet" data-i18n="action.create">+ Create groove</button><button id="edit" class="quiet">Edit a copy</button><button id="export" class="text-button" data-i18n="action.export">Export groove</button><span class="small keyboard-tip" data-i18n="keyboard.hint">Space to play / stop</span></div>
       <section id="editor" class="editor" aria-labelledby="editor-heading" hidden>
         <div class="title-row"><h2 id="editor-heading" data-i18n="editor.heading">Groove editor</h2><button id="close-editor" class="text-button" data-i18n="action.close">Close</button></div>
         <div class="editor-fields"><label><span data-i18n="editor.name">Name</span><input id="groove-name" maxlength="80" placeholder="My groove" data-i18n-placeholder="pattern.new"></label><label><span data-i18n="editor.bars">Bars</span><select id="bars"><option value="1">1</option><option value="2">2</option><option value="4">4</option></select></label><label><span data-i18n="editor.grid">Grid</span><select id="resolution"><option value="2" data-i18n="editor.eighths">Eighths</option><option value="1" data-i18n="editor.sixteenths">Sixteenths</option></select></label></div>
@@ -73,7 +73,7 @@
     <div class="pad-intro">
       <div>
         <h1 id="pad-title" tabindex="-1" data-i18n="pad.title">Pad practice</h1>
-        <p class="description" data-i18n="pad.description">Practice Lectura II with the metronome.</p>
+        <p id="pad-description" class="description" data-i18n="pad.description">Practice Lectura II with the metronome.</p>
       </div>
       <div class="pad-connection">
         <button id="pad-connect" class="quiet" type="button"></button>
@@ -81,7 +81,7 @@
       </div>
     </div>
     <div class="pad-controls">
-      <label><span data-i18n="library.exercises">Exercises</span><select id="pad-pattern"></select></label>
+      <label><span data-i18n="pad.mode">Practice</span><select id="pad-pattern"></select></label>
       <label class="pad-tempo-control">
         <span><span data-i18n="tempo.label">Tempo</span> <output id="pad-bpm-value" for="pad-bpm">80 BPM</output></span>
         <input id="pad-bpm" type="range" min="30" max="240" value="80">
@@ -100,11 +100,13 @@
     <div class="pad-workspace">
       <section id="pad-display" class="pad-display" tabindex="-1" aria-label="Rhythm" data-i18n-aria="pad.rhythm">
         <div class="pad-display-bar">
-          <div class="pad-switch" role="group" aria-label="Rhythm view" data-i18n-aria="pad.view">
+          <div id="pad-view-switch" class="pad-switch" role="group" aria-label="Rhythm view" data-i18n-aria="pad.view">
             <button id="pad-staff-view" type="button" aria-controls="pad-staff" aria-pressed="true" data-i18n="pad.staff">Staff</button>
             <button id="pad-lane-view" type="button" aria-controls="pad-lane" aria-pressed="false" data-i18n="pad.lane">Lane</button>
           </div>
+          <h2 id="pad-free-heading" data-i18n="pad.played" hidden>Your hits</h2>
           <span id="pad-position" class="small"></span>
+          <button id="pad-free-stop" type="button" class="quiet" data-i18n="pad.freeStop" hidden>Stop</button>
           <p id="pad-mobile-judgment" aria-hidden="true"></p>
         </div>
         <div id="pad-staff" class="pad-staff">
@@ -123,16 +125,19 @@
             <div id="pad-lane-scroll" class="pad-lane-scroll"></div>
           </div>
         </div>
+        <div id="pad-free-score" class="pad-free-score" hidden></div>
       </section>
-      <section class="pad-feedback" aria-labelledby="pad-feedback-title">
-        <h2 id="pad-feedback-title" data-i18n="pad.feedback">Timing</h2>
-        <p id="pad-judgment" role="status"></p>
-        <dl class="pad-totals">
-          <div><dt data-i18n="pad.onTimeCount">On time</dt><dd id="pad-onTime">0</dd></div>
-          <div><dt data-i18n="pad.offTimeCount">Early / late</dt><dd id="pad-offTime">0</dd></div>
-          <div><dt data-i18n="pad.missed">Missed</dt><dd id="pad-missed">0</dd></div>
-          <div><dt data-i18n="pad.extra">Extra</dt><dd id="pad-extra">0</dd></div>
-        </dl>
+      <section class="pad-feedback" aria-label="Pad feedback" data-i18n-aria="pad.feedbackRegion">
+        <div id="pad-grading">
+          <h2 id="pad-feedback-title" data-i18n="pad.feedback">Timing</h2>
+          <p id="pad-judgment" role="status"></p>
+          <dl class="pad-totals">
+            <div><dt data-i18n="pad.onTimeCount">On time</dt><dd id="pad-onTime">0</dd></div>
+            <div><dt data-i18n="pad.offTimeCount">Early / late</dt><dd id="pad-offTime">0</dd></div>
+            <div><dt data-i18n="pad.missed">Missed</dt><dd id="pad-missed">0</dd></div>
+            <div><dt data-i18n="pad.extra">Extra</dt><dd id="pad-extra">0</dd></div>
+          </dl>
+        </div>
         <div class="pad-meter">
           <label for="pad-peak"><span data-i18n="pad.signal">Pad intensity</span><span id="pad-peak-value">—</span></label>
           <meter id="pad-peak" min="0" max="1023" value="0"></meter>

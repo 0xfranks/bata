@@ -1,7 +1,7 @@
 // Optional real-browser QA. Start the static server and a dedicated Firefox
 // WebDriver BiDi instance first; see README.md. No browser driver package needed.
 import assert from 'node:assert/strict';
-import {mkdir,writeFile} from 'node:fs/promises';
+import {mkdir,readFile,writeFile} from 'node:fs/promises';
 
 const url=process.env.BATA_URL??'http://127.0.0.1:8000/';
 const socket=new WebSocket(process.env.BATA_BIDI_URL??'ws://127.0.0.1:9222/session');
@@ -45,11 +45,12 @@ try {
   await call('browsingContext.navigate',{context,url:new URL('#pad',url).href,wait:'complete'});
   // Simulate a hard reload when this dedicated profile still has a legacy build.
   const modulePath=()=>evaluate(`new URL(document.querySelector('script[type="module"]').src).pathname`);
-  const versionedModule=/\/js-[a-f0-9]{16}\/app\.js$/;
-  if (!versionedModule.test(await modulePath())) {
+  const builtPage=await readFile(new URL('../dist/index.html',import.meta.url),'utf8');
+  const entry=builtPage.match(/<script type="module" src="\.\/([^"]+)"/)[1];
+  if (!(await modulePath()).endsWith(`/${entry}`)) {
     await call('browsingContext.reload',{context,ignoreCache:true,wait:'complete'});
   }
-  assert.match(await modulePath(),versionedModule);
+  assert.ok((await modulePath()).endsWith(`/${entry}`));
   // Only use this check with the dedicated test profile described in the README.
   const originalStorage=await evaluate(`({grooves:localStorage.getItem('bata.grooves.v1'),locale:localStorage.getItem('bata.locale.v1')})`);
   await change('language','es-AR');
@@ -135,7 +136,7 @@ try {
       return true;
     })()`);
     await evaluate(`(()=>{
-      const readable=new ReadableStream();
+      const readable=new ReadableStream({start(controller){window.qaSerial=controller;}});
       Object.defineProperty(navigator,'serial',{value:{
         requestPort:async()=>({readable,open:async()=>{},close:async()=>{}}),
       }});
@@ -195,6 +196,61 @@ try {
       assert.ok(layout.connected&&layout.scroll<=width&&layout.scoreTop<385&&layout.actionSpread<1,JSON.stringify(layout));
       if(width===349)await screenshot('pad-connected-es-AR-349');
     }
+    const headerPositions=()=>evaluate(`['.brand','.screen-nav','#language'].map(selector=>{
+      const {x,y}=document.querySelector(selector).getBoundingClientRect();
+      return [x,y];
+    })`);
+    for(const width of [320,375,768,1280]) {
+      await resize(width,780);
+      const padHeader=await headerPositions();
+      await click('#library-link');await pause(60);
+      assert.deepEqual(await headerPositions(),padHeader,`header at ${width}px`);
+      await click('#pad-link');await pause(60);
+    }
+    await resize(375,780);
+    await change('pad-pattern','free');
+    assert.equal(await evaluate(`document.getElementById('pad-free-score').hidden`),false);
+    assert.equal(await evaluate(`document.querySelectorAll('#pad-free-score [data-step]').length`),0);
+    await evaluate('window.scrollTo(0,0)');
+    await screenshot('pad-free-blank-375');
+    await resize(375,580);
+    await change('pad-bpm','240');
+    await click('#pad-start');
+    results.free=await evaluate(`(async()=>{
+      const wait=async time=>{
+        while (!qaPlayer.running || qaPlayer.outputTime()<qaPlayer.startTime+time)
+          await new Promise(resolve=>setTimeout(resolve,20));
+      };
+      const active=()=>document.querySelector('#pad-free-score .pad-reading')?.dataset.bar;
+      const send=()=>qaSerial.enqueue(new TextEncoder().encode('1,725,'+Math.round(performance.now())+'\\n'));
+      await wait(.3);
+      const top=scrollY;
+      send();
+      await wait(1.3);
+      const firstBlank=active();
+      await wait(2.3);
+      const repeated=active();
+      for(let cycle=2;cycle<=7;cycle++) {
+        await wait(cycle+.3);
+        send();
+      }
+      await wait(8.25);
+      return {firstBlank,repeated,previous:document.querySelectorAll('#pad-free-score [data-step]').length,
+        current:active(),scrolled:scrollY>top,stopTop:document.getElementById('pad-free-stop').getBoundingClientRect().top};
+    })()`);
+    await screenshot('pad-free-following-375');
+    const {stopTop,...written}=results.free;
+    assert.deepEqual(written,{firstBlank:'1',repeated:'1',previous:7,current:'7',scrolled:true});
+    assert.ok(stopTop>=0&&stopTop<64,JSON.stringify(results.free));
+    await click('#pad-free-stop');
+    assert.equal(await evaluate(`document.getElementById('pad-results-dialog').open`),false);
+    await resize(1280,780);
+    await evaluate('window.scrollTo(0,0)');
+    assert.ok(await evaluate(`(()=>{
+      const [first,second]=[...document.getElementById('pad-free-score').children].map(el=>el.getBoundingClientRect());
+      return Math.abs(first.right-second.left)<1&&Math.abs(first.top-second.top)<1;
+    })()`));
+    await screenshot('pad-free-es-AR-1280');
     await click('#pad-connect');
     assert.deepEqual(errors,[]);results.errors=errors;
     await writeFile('test-results/browser/results.json',JSON.stringify(results,null,2));

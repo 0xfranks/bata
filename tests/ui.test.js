@@ -60,6 +60,65 @@ test('opening Pad Arduino directly initializes the Spanish view, tempo slider an
   }finally{dom.window.close();}
 });
 
+test('free mode writes on a blank sheet and follows only measures with hits',async()=>{
+  const {dom,byId,change,boot}=setup();
+  const {start,outputTime}=DrumPlayer.prototype;
+  let audioTime=1,nextFrame;
+  const scrolled=[];
+  const currentBar=()=>byId('pad-free-score').querySelector('.pad-reading')?.dataset.bar;
+  try {
+    dom.reconfigure({url:'http://localhost:8000/#pad'});
+    dom.window.HTMLElement.prototype.scrollIntoView=function(){scrolled.push(this.dataset.bar);};
+    globalThis.requestAnimationFrame=callback=>{nextFrame=callback;};
+    DrumPlayer.prototype.start=async function(pattern,countIn) {
+      assert.equal(countIn,false);
+      assert.equal(this.loop,true);
+      assert.equal(this.drums,false);
+      this.startTime=1;this.running=true;
+      return true;
+    };
+    DrumPlayer.prototype.outputTime=()=>audioTime;
+    await boot();
+    byId('pad-pattern').value='free';change('pad-pattern');
+    assert.equal(byId('pad-free-score').hidden,false);
+    assert.equal(byId('pad-free-score').querySelectorAll('.pad-sheet-measure').length,6);
+    assert.equal(byId('pad-free-score').querySelectorAll('svg [data-step], svg rect').length,0);
+    assert.equal(byId('pad-view-switch').hidden,true);
+    assert.equal(byId('pad-grading').hidden,true);
+    byId('pad-bpm').value='120';change('pad-bpm');
+    byId('pad-start').click();await settle();
+    audioTime=5.1;nextFrame();
+    assert.equal(currentBar(),'0','two silent cycles repeat the initial measure');
+    assert.deepEqual(scrolled,['0']);
+    audioTime=5.125;byId('pad-test').click();byId('pad-test').click();
+    assert.equal(byId('pad-free-score').querySelector('[data-step="1"]').dataset.grade,undefined);
+    assert.equal(byId('pad-free-score').querySelector('.pad-repeat').textContent,'×2');
+    audioTime=7.1;nextFrame();
+    assert.equal(byId('pad-position').textContent,'Recording hits');
+    assert.equal(currentBar(),'1');
+    audioTime=11.1;nextFrame();
+    assert.equal(currentBar(),'1','an empty bar on a partially filled sheet repeats as well');
+    byId('pad-test').click();
+    assert.equal(byId('pad-free-score').querySelectorAll('[data-step]').length,2);
+    audioTime=13.1;nextFrame();
+    assert.equal(currentBar(),'2');
+    assert.deepEqual(scrolled,['0','1','2']);
+    assert.equal(byId('pad-free-stop').hidden,false);
+    byId('pad-free-stop').click();
+    assert.equal(byId('pad-results-dialog').open,false);
+    assert.equal(currentBar(),undefined);
+    assert.ok(byId('pad-free-score').querySelector('[data-bar="0"] [data-step="1"]'));
+    byId('pad-pattern').value='reading-ii-cell-b';change('pad-pattern');
+    assert.equal(byId('pad-free-score').hidden,true);
+    assert.equal(byId('pad-grading').hidden,false);
+    assert.equal(byId('pad-staff').hidden,false);
+  }finally{
+    DrumPlayer.prototype.start=start;
+    DrumPlayer.prototype.outputTime=outputTime;
+    dom.window.close();
+  }
+});
+
 test('the pad screen reads split serial packets and shares a scored performance between both views',async()=>{
   const {dom,byId,change,boot}=setup();
   const {start,outputTime,replayHits}=DrumPlayer.prototype;

@@ -13,7 +13,11 @@
 
 @media(max-width:380px){.transport-top{flex-wrap:wrap;gap:12px}#position{margin-left:0}.score-key{gap:8px}}
 
-.site-header{height:auto;min-height:100px;gap:16px;flex-wrap:wrap;padding-top:22px;padding-bottom:22px}
+:root{scrollbar-gutter:stable}
+.site-header{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);height:auto;min-height:100px;gap:16px;padding-top:22px;padding-bottom:22px}
+.site-header .brand{justify-self:start}
+.site-header .header-actions{justify-self:end}
+.utility-row{flex-wrap:wrap}
 .header-actions{display:flex;align-items:center;gap:10px}.language-picker select{font:inherit;font-size:12px;color:inherit;background:transparent;border:1px solid var(--line);border-radius:6px;min-height:44px;padding:8px;width:100px;cursor:pointer}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .glossary table{width:100%;border-collapse:collapse;font-size:12px;margin-bottom:18px;table-layout:fixed}.glossary th,.glossary td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}.glossary th{font-weight:600;color:var(--muted)}
@@ -100,6 +104,37 @@
   grid-template-columns: minmax(0, 1fr) minmax(220px, 270px);
   gap: 18px;
   align-items: start;
+}
+.pad-screen.is-free .pad-workspace { grid-template-columns: minmax(0, 1fr); }
+.pad-screen.is-free .pad-feedback { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+.pad-screen.is-free .pad-meter { flex: 1 1 150px; margin: 0; }
+#pad-free-heading { margin: 0; }
+.pad-free-score {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 0;
+  padding: 8px 24px 20px;
+}
+.pad-free-score .pad-sheet-measure {
+  max-width: none;
+  width: 100%;
+  margin: 0;
+  aspect-ratio: 510 / 104;
+  scroll-margin-block-start: 64px;
+  scroll-margin-block-end: 20px;
+}
+.pad-sheet-measure.pad-reading { background: #e2eae166; }
+.pad-sheet-measure .playhead { top: 37%; bottom: 23%; }
+.pad-screen.is-recording-free .pad-display-bar {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  background: #fff;
+  border-radius: 8px 8px 0 0;
+}
+#pad-free-stop { padding-inline: 10px; }
+@media (min-width: 761px) {
+  .pad-sheet-measure:nth-child(even) .pad-sheet-clef { display: none; }
 }
 .pad-display, .pad-feedback {
   border: 1px solid var(--line);
@@ -211,28 +246,26 @@
 .pad-result-table th, .pad-result-table td { padding: 8px 5px; border-bottom: 1px solid var(--line); text-align: center; }
 .pad-result-table thead th { color: var(--muted); font-size: 11px; }
 @media (max-width: 760px) {
-  .screen-nav { order: 2; }
   .pad-workspace { grid-template-columns: minmax(0, 1fr); }
+  .pad-free-score { grid-template-columns: minmax(0, 1fr); padding-inline: 12px; }
   .pad-connection { justify-items: start; text-align: left; max-width: none; }
   #pad-mobile-judgment { display: block; flex-basis: 100%; margin: 0; font-size: 13px; font-weight: 620; }
 }
 @media (max-width: 560px) {
-  .site-header:has(#pad-link[aria-current="page"]) {
-    display: grid;
+  .site-header {
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
     gap: 8px;
     min-height: 0;
     padding: 8px 12px;
   }
-  .site-header:has(#pad-link[aria-current="page"]) .brand { font-size: 24px; }
-  .site-header:has(#pad-link[aria-current="page"]) .screen-nav {
-    order: 0;
+  .site-header .brand { font-size: 24px; }
+  .site-header .screen-nav {
     justify-self: center;
     gap: 2px;
     padding: 2px;
   }
-  .site-header:has(#pad-link[aria-current="page"]) .screen-nav a {
+  .site-header .screen-nav a {
     display: grid;
     place-items: center;
     min-height: 40px;
@@ -240,8 +273,8 @@
     font-size: 12px;
     white-space: nowrap;
   }
-  .site-header:has(#pad-link[aria-current="page"]) .language-picker select { width: 74px; padding-inline: 5px; }
-  .pad-screen { margin: 16px auto; padding-inline: 12px; }
+  .site-header .language-picker select { width: 74px; padding-inline: 5px; }
+  main { margin-block-start: 16px; padding-inline: 12px; }
   .pad-intro { display: grid; gap: 8px; }
   .pad-intro h1 { font-size: 25px; margin-bottom: 4px; }
   .pad-intro .description { margin: 0; }
@@ -299,4 +332,8 @@
   .pad-review button { width: 44px; min-height: 44px; }
   .pad-lane-field { height: clamp(215px, 38dvh, 300px); }
   .pad-dialog { padding: 14px; }
+  .pad-screen.is-free .pad-display-bar {
+    display: flex;
+    gap: 6px 10px;
+  }
 }

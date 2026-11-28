@@ -2,7 +2,8 @@ import {DrumPlayer} from './audio.js';
 import {t, type MessageKey, type TranslationParams} from './i18n.js';
 import {READING_II_CELLS, READING_II_COMBINATIONS, type Pattern} from './model.js';
 import {renderBar} from './notation.js';
-import {PadSession, type Grade} from './pad-session.js';
+import {FreePadTake, PadSession, type Grade} from './pad-session.js';
+import {FreePadSheet, positionPlayhead, repeatMark} from './pad-staff.js';
 import {CALIBRATION_BEATS, CALIBRATION_BPM, MAX_CORRECTION_MS, PadCalibration, SERIAL_GRACE_MS} from './pad-timing.js';
 import {browserSerial, openPad, PadClock} from './serial.js';
 
@@ -18,13 +19,15 @@ const correctionKey = 'bata.pad-correction.v1';
 const clampCorrection = (value: number) => Number.isFinite(value)
   ? Math.max(-MAX_CORRECTION_MS, Math.min(MAX_CORRECTION_MS, Math.round(value))) : 0;
 const signed = (value: number) => value > 0 ? `+${value}` : String(value);
-const svgNamespace = 'http://www.w3.org/2000/svg';
 const hitMessages = {
   onTime: 'pad.onTime', early: 'pad.early', late: 'pad.late', extra: 'pad.extraHit',
 } as const;
 
 export class PadPractice {
   private pattern = patterns[0];
+  private freeMode = false;
+  private freeTake?: FreePadTake;
+  private freeSheet = new FreePadSheet(element('pad-free-score'));
   private session?: PadSession;
   private pending = false;
   private playing = false;
@@ -57,6 +60,7 @@ export class PadPractice {
     control('pad-lane-view').onclick = event => this.setView(true, event.detail > 0);
     control('pad-prev-bar').onclick = () => this.review(-1);
     control('pad-next-bar').onclick = () => this.review(1);
+    control('pad-free-stop').onclick = () => this.stop();
     bpmInput().oninput = bpmInput().onchange = () => this.tempo();
     metronomeInput().onchange = () => {
       if ((this.pending || this.playing) && !this.calibration) this.player.setMetronomeMuted(!metronomeInput().checked);
@@ -83,7 +87,7 @@ export class PadPractice {
   }
 
   show(selected?: Pattern) {
-    if (selected?.readingII) this.select(selected.id);
+    if (selected?.readingII && !this.freeMode) this.select(selected.id);
     this.renderLocale();
   }
 
@@ -92,7 +96,10 @@ export class PadPractice {
       ['readingII.cells', READING_II_CELLS],
       ['readingII.combinations', READING_II_COMBINATIONS],
     ] as const;
-    patternSelect().replaceChildren(...groups.map(([label, items]) => {
+    const freeOption = document.createElement('option');
+    freeOption.value = 'free';
+    freeOption.textContent = t('pad.free');
+    patternSelect().replaceChildren(freeOption, ...groups.map(([label, items]) => {
       const group = document.createElement('optgroup');
       group.label = t(label);
       for (const {id, readingII} of items) {
@@ -103,12 +110,13 @@ export class PadPractice {
       }
       return group;
     }));
-    patternSelect().value = this.pattern.id;
+    patternSelect().value = this.freeMode ? 'free' : this.pattern.id;
     this.renderControls();
     this.renderConnection();
     this.renderJudgment();
     this.renderPosition();
-    this.renderStaff();
+    if (this.freeMode) this.freeSheet.render(this.freeTake, this.playing && !this.calibration, {relabel:true});
+    else this.renderStaff();
     this.tempo();
     this.renderCalibration();
     this.renderResults();
@@ -124,8 +132,16 @@ export class PadPractice {
   }
 
   private select(id: string) {
+    if (id === 'free') {
+      this.freeMode = true;
+      this.setPosition(this.freeTake ? 'pad.stopped' : 'pad.freeReady');
+      this.renderControls();
+      this.freeSheet.render(this.freeTake, false);
+      return;
+    }
     const pattern = patterns.find(item => item.id === id);
-    if (!pattern || this.pattern === pattern) return;
+    if (!pattern || (this.pattern === pattern && !this.freeMode)) return;
+    this.freeMode = false;
     this.pattern = pattern;
     this.reset();
   }
@@ -144,11 +160,18 @@ export class PadPractice {
 
   private async start(calibrating = false) {
     if (this.pending || this.playing || (calibrating && !this.port)) return;
+    const free = this.freeMode && !calibrating;
     if (calibrating) {
       this.calibration = new PadCalibration();
       this.suggestion = undefined;
     } else {
-      this.reset();
+      if (free) {
+        this.cursor = 0;
+        this.freeTake = undefined;
+        this.freeSheet.render(undefined, false);
+      } else {
+        this.reset();
+      }
       this.takeCorrection = this.correction;
       element('pad-display').focus({preventScroll: true});
     }
@@ -159,18 +182,20 @@ export class PadPractice {
     this.player.drums = false;
     this.player.metronome = true;
     this.player.setMetronomeMuted(!calibrating && !metronomeInput().checked);
-    this.player.loop = false;
+    this.player.loop = free;
     if (calibrating) this.setCalibrationStatus('pad.loading');
     else this.setPosition('pad.loading');
     this.renderControls();
     try {
       const pattern = calibrating ? {...this.pattern, bars: CALIBRATION_BEATS / 4} : this.pattern;
-      const started = await this.player.start(pattern, true);
+      const started = await this.player.start(pattern, !free);
       if (!started || token !== this.generation) return;
-      if (!calibrating) this.session = new PadSession(this.pattern.tracks.snare, this.player.bpm);
-      this.origin = this.player.startTime + 240 / this.player.bpm;
+      if (free) this.freeTake = new FreePadTake(this.player.bpm);
+      else if (!calibrating) this.session = new PadSession(this.pattern.tracks.snare, this.player.bpm);
+      this.origin = this.player.startTime + (free ? 0 : 240 / this.player.bpm);
       this.pending = false;
       this.playing = true;
+      if (free) this.freeSheet.render(this.freeTake, true, {follow:true});
       this.frame();
       this.renderControls();
     } catch {
@@ -194,7 +219,8 @@ export class PadPractice {
       this.setPosition(reason);
     }
     this.renderControls();
-    this.renderStaff();
+    if (this.freeMode) this.freeSheet.render(this.freeTake, false);
+    else this.renderStaff();
   }
 
   leave() {
@@ -212,6 +238,16 @@ export class PadPractice {
     const serial = peak !== undefined;
     if (this.calibration) {
       if (serial && this.playing) this.calibration.strike(this.elapsed() - (performance.now() - time));
+      return;
+    }
+    if (this.freeMode) {
+      if (this.playing && this.freeTake) {
+        const elapsed = this.elapsed() - (performance.now() - time) - (serial ? this.takeCorrection : 0);
+        if (this.freeTake.strike(elapsed)) {
+          this.freeSheet.render(this.freeTake, true, {follow:true});
+          this.freeSheet.movePlayhead(this.cursor % 16);
+        }
+      }
       return;
     }
     if (!this.playing || !this.session) {
@@ -237,6 +273,14 @@ export class PadPractice {
     const elapsed = this.elapsed();
     if (this.calibration) {
       this.calibrationFrame(this.calibration, elapsed);
+      return;
+    }
+    if (this.freeMode && this.freeTake) {
+      this.player.currentEvent();
+      this.cursor = Math.max(0, elapsed / this.freeTake.stepMs);
+      if (this.freeTake.advance(Math.floor(this.cursor / 16))) this.freeSheet.render(this.freeTake, true, {follow:true});
+      this.setPosition('pad.freeRecording');
+      this.freeSheet.movePlayhead(this.cursor % 16);
       return;
     }
     if (!this.session) return;
@@ -280,12 +324,25 @@ export class PadPractice {
 
   private renderControls() {
     const active = this.playing || this.pending;
-    control('pad-start').textContent = t(active ? 'pad.stop' : this.session ? 'pad.again' : 'pad.start');
+    const startLabel = this.freeMode
+      ? (this.freeTake ? 'pad.again' : 'pad.freeStart')
+      : (this.session ? 'pad.again' : 'pad.start');
+    control('pad-start').textContent = t(active ? 'pad.stop' : startLabel);
+    const recordingFree = this.freeMode && this.playing && !this.calibration;
+    control('pad-start').hidden = recordingFree;
+    control('pad-free-stop').hidden = !recordingFree;
     bpmInput().disabled = patternSelect().disabled = active;
     control('pad-settings').disabled = control('pad-results').disabled = active;
-    control('pad-results').hidden = !this.lastResult;
+    control('pad-results').hidden = this.freeMode || !this.lastResult;
     control('pad-prev-bar').disabled = active || !this.session || this.bar === 0;
     control('pad-next-bar').disabled = active || !this.session || this.bar === this.pattern.bars - 1;
+    element('pad-screen').classList.toggle('is-free', this.freeMode);
+    element('pad-screen').classList.toggle('is-recording-free', recordingFree);
+    element('pad-description').textContent = t(this.freeMode ? 'pad.freeDescription' : 'pad.description');
+    for (const id of ['pad-view-switch', 'pad-mobile-judgment', 'pad-grading']) element(id).hidden = this.freeMode;
+    for (const id of ['pad-free-score', 'pad-free-heading']) element(id).hidden = !this.freeMode;
+    element('pad-staff').hidden = this.freeMode || this.lane;
+    element('pad-lane').hidden = this.freeMode || !this.lane;
     this.renderCalibration();
   }
 
@@ -432,23 +489,15 @@ export class PadPractice {
     const played: Pattern = {...this.pattern, tracks: {...this.pattern.tracks, snare}};
     for (const [id, pattern] of [['pad-target-score', this.pattern], ['pad-played-score', played]] as const) {
       const container = element(id);
-      container.innerHTML = renderBar(pattern, this.bar, 'snare') + '<div class="playhead"></div>';
+      container.innerHTML = renderBar(pattern, this.bar, {voice: 'snare', transcribed: pattern === played}) + '<div class="playhead"></div>';
       const svg = container.querySelector('svg')!;
       for (const note of svg.querySelectorAll<SVGGElement>('[data-step]')) {
         const step = Number(note.dataset.step);
         const hit = hits.get(step);
         const grade = pattern === played ? hit?.grade : session?.grades.get(step);
         if (grade) note.dataset.grade = grade;
-        if (pattern === played && hit && hit.count > 1) {
-          const label = document.createElementNS(svgNamespace, 'text');
-          label.setAttribute('x', String(82 + step % 16 * 25));
-          label.setAttribute('y', '125');
-          label.setAttribute('class', 'pad-repeat');
-          label.textContent = `×${hit.count}`;
-          svg.append(label);
-        }
+        if (pattern === played && hit && hit.count > 1) repeatMark(svg, step, hit.count);
       }
-      container.classList.toggle('pad-reading', this.playing && this.cursor >= 0);
     }
     this.movePlayhead();
   }
@@ -459,9 +508,7 @@ export class PadPractice {
       return;
     }
     for (const id of ['pad-target-score', 'pad-played-score']) {
-      const score = element(id);
-      score.classList.toggle('pad-reading', this.playing && this.cursor >= 0);
-      score.querySelector<HTMLElement>('.playhead')!.style.left = `${(82 + Math.min(15.8, Math.max(0, this.cursor - this.bar * 16)) * 25) / 510 * 100}%`;
+      positionPlayhead(element(id), this.cursor - this.bar * 16, this.playing && this.cursor >= 0);
     }
   }
 

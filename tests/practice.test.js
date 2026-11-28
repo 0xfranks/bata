@@ -6,7 +6,7 @@ import {html,entry,stylesheet,load} from './built-app.js';
 const {EXERCISES,READING_II_CELLS,READING_II_COMBINATIONS,validatePattern,readCollection,clone,stepEvents,stepDuration}=await load('model.js');
 const {renderBar}=await load('notation.js');
 const {DrumPlayer}=await load('audio.js');
-const {PadSession}=await load('pad-session.js');
+const {FreePadTake,PadSession}=await load('pad-session.js');
 const {PadCalibration}=await load('pad-timing.js');
 const {PadClock,parsePadPacket}=await load('serial.js');
 
@@ -37,6 +37,22 @@ test('pad scoring matches each target once and leaves a grace period for serial 
   assert.equal(practice.advance(800),false);
   assert.deepEqual(practice.totals,{onTime:1,early:1,late:1,missed:1,extra:2});
   assert.equal(practice.strike(1000),undefined,'hits after the final bar do not count');
+});
+
+test('a free take repeats blank measures and keeps boundary hits in chronological order',()=>{
+  const take=new FreePadTake(120);
+  take.advance(2);
+  assert.equal(take.measures(true).length,1);
+  assert.equal(take.measures(false).length,0);
+  assert.ok(take.strike(4125));
+  assert.equal(take.measures(true)[0][1],1);
+  take.advance(4);
+  assert.equal(take.measures(true).length,2);
+  assert.ok(take.strike(6125),'late serial data can fill a preceding empty cycle');
+  assert.equal(take.measures(true).length,3);
+  assert.ok(take.strike(9990),'an early hit may quantize to beat one of the next cycle');
+  assert.equal(take.measures(true)[2][0],0);
+  assert.equal(take.measures(false)[2][0],1,'a capture stopped before that beat retains the hit');
 });
 
 test('both Arduino formats normalize to the same onset and the clock tolerates delayed delivery and reset',()=>{
@@ -244,6 +260,20 @@ test('notation contains exactly the played notes, including custom accents in la
   }
   assert.match(renderBar(EXERCISES[4]),/data-flag-direction="up"[^>]+c12,-5 15,-12 8,-22/);
 });
+test('recorded snare notation fills available subdivisions without moving hits across pulses',()=>{
+  const pattern={...EXERCISES[0],tracks:{
+    snare:[0,1,0,1,0,1,0,0,...Array(8).fill(0)],
+    kick:Array(16).fill(0),hihat:Array(16).fill(0),
+  }};
+  const written=renderBar(pattern,0,{voice:'snare'});
+  const recorded=renderBar(pattern,0,{voice:'snare',transcribed:true});
+  const attacks=svg=>[...svg.matchAll(/data-step="(\d+)"/g)].map(([,step])=>Number(step));
+  assert.deepEqual(attacks(recorded),attacks(written));
+  assert.deepEqual(attacks(recorded),[1,3,5]);
+  assert.match(recorded,/M112,48H162" stroke-width="4"/,'joins the eighth on e to the sixteenth on a');
+  assert.match(recorded,/M162,55H152" stroke-width="3"/,'the last sixteenth keeps its partial beam');
+  assert.equal([...recorded.matchAll(/data-flag-direction/g)].length,1,'a lone offbeat eighth has one flag');
+});
 test('production output includes samples and their attribution and leaves out the reference sheet',()=>{
   for(const match of html.matchAll(/(?:src|href)="\.\/([^"#]+)"/g))assert.ok(existsSync(`dist/${match[1]}`),match[1]);
   for(const file of ['original-sheet.png','ejercicios-de-lectura-i.pdf']) {
@@ -269,7 +299,7 @@ test('the PWA launches under the deployment subdirectory and caches the assets n
   assert.ok(!files.some(file=>file.startsWith('js/')),'legacy module URLs cannot serve a different build');
   const required=[
     'index.html',stylesheet,'manifest.webmanifest',
-    ...['app','audio','i18n','model','notation','pad','pad-session','pad-timing','serial'].map(name=>`${jsDirectory}/${name}.js`),
+    ...['app','audio','i18n','model','notation','pad','pad-session','pad-staff','pad-timing','serial'].map(name=>`${jsDirectory}/${name}.js`),
     'assets/sounds/kick.wav','assets/sounds/snare.wav','assets/sounds/hihat.wav',
     ...manifest.icons.map(icon=>icon.src.replace(/^\.\//,'')),
   ];
