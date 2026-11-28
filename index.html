@@ -56,7 +56,7 @@
       <div class="utility-row"><button id="new-groove" class="quiet" data-i18n="action.create">+ Create groove</button><button id="edit" class="quiet">Edit a copy</button><button id="export" class="text-button" data-i18n="action.export">Export groove</button><span class="small keyboard-tip" data-i18n="keyboard.hint">Space to play / stop</span></div>
       <section id="editor" class="editor" aria-labelledby="editor-heading" hidden>
         <div class="title-row"><h2 id="editor-heading" data-i18n="editor.heading">Groove editor</h2><button id="close-editor" class="text-button" data-i18n="action.close">Close</button></div>
-        <div class="editor-fields"><label><span data-i18n="editor.name">Name</span><input id="groove-name" maxlength="80" placeholder="My groove" data-i18n-placeholder="pattern.new"></label><label><span data-i18n="editor.bars">Bars</span><select id="bars"><option value="1">1</option><option value="2">2</option><option value="4">4</option></select></label><label><span data-i18n="editor.grid">Grid</span><select id="resolution"><option value="2" data-i18n="editor.eighths">Eighths</option><option value="1" data-i18n="editor.sixteenths">Sixteenths</option></select></label></div>
+        <div class="editor-fields"><label><span data-i18n="editor.name">Name</span><input id="groove-name" maxlength="80" placeholder="My groove" data-i18n-placeholder="pattern.new"></label><label><span data-i18n="editor.bars">Bars</span><select id="bars"></select></label><label><span data-i18n="editor.grid">Grid</span><select id="resolution"><option value="2" data-i18n="editor.eighths">Eighths</option><option value="1" data-i18n="editor.sixteenths">Sixteenths</option></select></label></div>
         <p class="small" data-i18n="editor.help">Tap a cell: rest → hit → accent → rest. Tap an instrument name to hear it.</p>
         <p id="grid-scroll-hint" class="small grid-scroll-hint" data-i18n="editor.scrollHint" hidden>Swipe the grid sideways to see all four beats.</p>
         <div id="step-grid"></div>
@@ -107,6 +107,10 @@
           <h2 id="pad-free-heading" data-i18n="pad.played" hidden>Your hits</h2>
           <span id="pad-position" class="small"></span>
           <button id="pad-free-stop" type="button" class="quiet" data-i18n="pad.freeStop" hidden>Stop</button>
+          <div id="pad-free-save-controls" class="pad-free-save-controls" hidden>
+            <span id="pad-free-selection" class="small" role="status"></span>
+            <button id="pad-free-save" type="button" class="primary" aria-haspopup="dialog" data-i18n="action.save">Save groove</button>
+          </div>
           <p id="pad-mobile-judgment" aria-hidden="true"></p>
         </div>
         <div id="pad-staff" class="pad-staff">
@@ -145,6 +149,18 @@
         <button id="pad-test" type="button" class="quiet" data-i18n="pad.test">Test hit · Space</button>
       </section>
     </div>
+    <dialog id="pad-save-dialog" class="pad-dialog" aria-labelledby="pad-save-heading">
+      <div class="title-row">
+        <h2 id="pad-save-heading" data-i18n="pad.saveSelection">Save selected bars</h2>
+        <button id="pad-save-close" type="button" class="text-button" data-i18n="action.close">Close</button>
+      </div>
+      <form id="pad-save-form" class="pad-save-form">
+        <label for="pad-save-name" data-i18n="editor.name">Name</label>
+        <input id="pad-save-name" maxlength="80" required>
+        <p id="pad-save-error" class="small error" role="status" hidden></p>
+        <button type="submit" class="primary" data-i18n="action.save">Save groove</button>
+      </form>
+    </dialog>
     <dialog id="pad-settings-dialog" class="pad-dialog" aria-labelledby="pad-settings-heading">
       <div class="title-row">
         <h2 id="pad-settings-heading" data-i18n="pad.settings">Timing settings</h2>

@@ -1,5 +1,5 @@
 import {DrumPlayer} from './audio.js';
-import {t, type MessageKey, type TranslationParams} from './i18n.js';
+import {LocalizedError, plural, t, type MessageKey, type TranslationParams} from './i18n.js';
 import {READING_II_CELLS, READING_II_COMBINATIONS, type Pattern} from './model.js';
 import {renderBar} from './notation.js';
 import {FreePadTake, PadSession, type Grade} from './pad-session.js';
@@ -7,7 +7,17 @@ import {FreePadSheet, positionPlayhead, repeatMark} from './pad-staff.js';
 import {CALIBRATION_BEATS, CALIBRATION_BPM, MAX_CORRECTION_MS, PadCalibration, SERIAL_GRACE_MS} from './pad-timing.js';
 import {browserSerial, openPad, PadClock} from './serial.js';
 
-const patterns = [...READING_II_CELLS, ...READING_II_COMBINATIONS];
+const guidedBars = 4;
+const repeatForPractice = (steps: number[]) => Array.from({length:guidedBars},()=>steps).flat();
+const patterns = [...READING_II_CELLS, ...READING_II_COMBINATIONS].map(pattern => ({
+  ...pattern,
+  bars: guidedBars,
+  tracks: {
+    hihat: repeatForPractice(pattern.tracks.hihat),
+    snare: repeatForPractice(pattern.tracks.snare),
+    kick: repeatForPractice(pattern.tracks.kick),
+  },
+}));
 const element = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const control = (id: string) => element<HTMLButtonElement>(id);
 const patternSelect = () => element<HTMLSelectElement>('pad-pattern');
@@ -16,6 +26,8 @@ const metronomeInput = () => element<HTMLInputElement>('pad-metronome');
 const dialog = (id: string) => element<HTMLDialogElement>(id);
 const correctionInput = () => element<HTMLInputElement>('pad-correction');
 const correctionKey = 'bata.pad-correction.v1';
+const modeKey = 'bata.pad-mode.v1';
+type GrooveToSave = Pick<Pattern,'name'|'bars'|'bpm'|'tracks'>;
 const clampCorrection = (value: number) => Number.isFinite(value)
   ? Math.max(-MAX_CORRECTION_MS, Math.min(MAX_CORRECTION_MS, Math.round(value))) : 0;
 const signed = (value: number) => value > 0 ? `+${value}` : String(value);
@@ -27,7 +39,12 @@ export class PadPractice {
   private pattern = patterns[0];
   private freeMode = false;
   private freeTake?: FreePadTake;
-  private freeSheet = new FreePadSheet(element('pad-free-score'));
+  private freeSheet = new FreePadSheet(element('pad-free-score'),()=>{
+    this.freeSaved = false;
+    this.renderFreeSave();
+  });
+  private freeSaved = false;
+  private freeSaveError?: LocalizedError;
   private session?: PadSession;
   private pending = false;
   private playing = false;
@@ -52,7 +69,7 @@ export class PadPractice {
   private lastResult?: {session: PadSession; pattern: Pattern; correction: number};
   private replaying = false;
 
-  constructor(private player: DrumPlayer) {
+  constructor(private player: DrumPlayer, private saveGroove: (groove: GrooveToSave) => void) {
     control('pad-connect').onclick = () => void this.toggleConnection();
     control('pad-start').onclick = () => this.pending || this.playing ? this.stop() : void this.start();
     control('pad-test').onclick = () => this.strike(performance.now());
@@ -61,6 +78,12 @@ export class PadPractice {
     control('pad-prev-bar').onclick = () => this.review(-1);
     control('pad-next-bar').onclick = () => this.review(1);
     control('pad-free-stop').onclick = () => this.stop();
+    control('pad-free-save').onclick = () => this.openFreeSave();
+    control('pad-save-close').onclick = () => dialog('pad-save-dialog').close();
+    element<HTMLFormElement>('pad-save-form').onsubmit = event => {
+      event.preventDefault();
+      this.saveFreeSelection();
+    };
     bpmInput().oninput = bpmInput().onchange = () => this.tempo();
     metronomeInput().onchange = () => {
       if ((this.pending || this.playing) && !this.calibration) this.player.setMetronomeMuted(!metronomeInput().checked);
@@ -84,6 +107,8 @@ export class PadPractice {
     catch { /* The correction can still be adjusted for this visit. */ }
     correctionInput().value = String(this.correction);
     this.reset();
+    try { this.select(localStorage.getItem(modeKey) ?? '',false); }
+    catch { /* Use the default exercise when storage is unavailable. */ }
   }
 
   show(selected?: Pattern) {
@@ -120,6 +145,7 @@ export class PadPractice {
     this.tempo();
     this.renderCalibration();
     this.renderResults();
+    this.renderFreeSaveError();
   }
 
   private tempo() {
@@ -131,15 +157,21 @@ export class PadPractice {
     return bpm;
   }
 
-  private select(id: string) {
-    if (id === 'free') {
+  private select(id: string, persist=true) {
+    const free = id === 'free';
+    const pattern = patterns.find(item => item.id === id);
+    if (!free && !pattern) return;
+    if (persist) {
+      try { localStorage.setItem(modeKey,id); }
+      catch { /* The mode still works in this tab. */ }
+    }
+    if (free) {
       this.freeMode = true;
       this.setPosition(this.freeTake ? 'pad.stopped' : 'pad.freeReady');
       this.renderControls();
       this.freeSheet.render(this.freeTake, false);
       return;
     }
-    const pattern = patterns.find(item => item.id === id);
     if (!pattern || (this.pattern === pattern && !this.freeMode)) return;
     this.freeMode = false;
     this.pattern = pattern;
@@ -167,6 +199,8 @@ export class PadPractice {
     } else {
       if (free) {
         this.cursor = 0;
+        this.freeSaved = false;
+        this.freeSheet.clearSelection();
         this.freeTake = undefined;
         this.freeSheet.render(undefined, false);
       } else {
@@ -225,7 +259,7 @@ export class PadPractice {
 
   leave() {
     this.stop();
-    for (const id of ['pad-settings-dialog', 'pad-results-dialog']) {
+    for (const id of ['pad-settings-dialog', 'pad-results-dialog', 'pad-save-dialog']) {
       if (dialog(id).open) dialog(id).close();
     }
   }
@@ -343,7 +377,62 @@ export class PadPractice {
     for (const id of ['pad-free-score', 'pad-free-heading']) element(id).hidden = !this.freeMode;
     element('pad-staff').hidden = this.freeMode || this.lane;
     element('pad-lane').hidden = this.freeMode || !this.lane;
+    this.renderFreeSave();
     this.renderCalibration();
+  }
+
+  private renderFreeSave() {
+    const available = this.freeMode && !this.pending && !this.playing && Boolean(this.freeTake?.measures(false).length);
+    element('pad-free-save-controls').hidden = !available;
+    element('pad-position').hidden = available;
+    element('pad-screen').classList.toggle('is-selecting-free', available);
+    if (!available) return;
+    const count = this.freeSheet.selectedBars().length;
+    const label = count ? plural('pad.selectedBars.one','pad.selectedBars.other',count)
+      : this.freeSaved ? 'pad.savedSelection' : 'pad.selectBars';
+    element('pad-free-selection').textContent = t(label, {count});
+    control('pad-free-save').disabled = count === 0;
+  }
+
+  private openFreeSave() {
+    if (!this.freeSheet.selectedBars().length) return;
+    const name = element<HTMLInputElement>('pad-save-name');
+    name.value = t('pad.freeGrooveName');
+    this.freeSaveError = undefined;
+    this.renderFreeSaveError();
+    dialog('pad-save-dialog').showModal();
+    name.focus();
+    name.select();
+  }
+
+  private saveFreeSelection() {
+    const take = this.freeTake;
+    const selected = this.freeSheet.selectedBars();
+    if (!take || !selected.length || this.pending || this.playing) return;
+    const measures = take.measures(false);
+    const snare = selected.flatMap(bar => measures[bar].map(count => Number(count>0)));
+    try {
+      this.saveGroove({
+        name:element<HTMLInputElement>('pad-save-name').value,
+        bars:selected.length,
+        bpm:take.bpm,
+        tracks:{snare,hihat:Array(snare.length).fill(0),kick:Array(snare.length).fill(0)},
+      });
+    } catch (error) {
+      this.freeSaveError = error instanceof LocalizedError ? error : new LocalizedError('error.storage');
+      this.renderFreeSaveError();
+      return;
+    }
+    dialog('pad-save-dialog').close();
+    this.freeSheet.clearSelection();
+    this.freeSaved = true;
+    this.renderFreeSave();
+  }
+
+  private renderFreeSaveError() {
+    const error = element('pad-save-error');
+    error.hidden = !this.freeSaveError;
+    error.textContent = this.freeSaveError ? t(this.freeSaveError.key,this.freeSaveError.params) : '';
   }
 
   private saveCorrection(value: number) {

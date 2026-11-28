@@ -18,7 +18,7 @@ export class FreePadTake {
   private counts = new Map<number, number[]>();
   private cycle = 0;
 
-  constructor(bpm: number) {
+  constructor(readonly bpm: number) {
     this.stepMs = stepDuration(bpm) * 1000;
   }
 

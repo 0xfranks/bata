@@ -38,6 +38,7 @@ Open the installed app once while online so Bata can save the exercises and soun
 ## Practice
 
 - A–J reproduce the supplied *Ejercicios de Lectura I — Bombo y Tambor*. Each line on the sheet is four repetitions of one bar. The player shows that bar and loops it. A uses quarter-note hi-hat; B–J use eighths. Snare stays on 2 and 4.
+- Lectura II shows one bar per cell or combination in the library. Pad Arduino uses four repetitions for a scored take.
 - Press Play or Space. Adjust tempo from 30–240 BPM with the number, slider, ±5 buttons, or tap tempo. Changes apply during playback.
 - Count in plays four clicks before the groove. Loop repeats the pattern; switch it off to finish the current pass. Click only runs the metronome without the kit. Metronome and count in start off; loop starts on.
 - Sound & volume controls each instrument and the click separately; move a slider to zero to mute it.
@@ -47,7 +48,7 @@ Open the installed app once while online so Bata can save the exercises and soun
 
 Open **Pad Arduino**, choose a Lectura II exercise and a tempo, then start. A four-beat count-in leads into four bars. Use **Metrónomo** to turn the clicks on or off during practice. Timing feedback shows how early or late each hit landed and counts missed and extra hits. Switch between **Pentagrama** and **Carril** during the same take. The staff snaps hits to the nearest sixteenth note, and the lane shows when they arrived.
 
-Choose **Modo libre** in the practice selector to write detected hits on a blank score. The playhead follows the current measure down the page. An empty measure repeats until you play a hit. After stopping, scroll back to review earlier measures.
+The browser remembers your last Pad Arduino practice selection. Choose **Modo libre** to write detected hits on a blank score. The playhead follows the current measure down the page. An empty measure repeats until you play a hit. After stopping, tap the measures you want and choose **Guardar ritmo** to add them to your library.
 
 Use **Conectar Arduino** in desktop Chrome or Edge on localhost or HTTPS. Close the Arduino IDE Serial Monitor if it has the port open. Bata reads both sketches in `assets/` at 115200 baud. Use Space or **Golpe de prueba** to try the exercise with the keyboard.
 
@@ -65,7 +66,7 @@ Translations live in `src/i18n.ts`. Both dictionaries share a TypeScript key typ
 
 ## Custom grooves
 
-Use **Create groove** for an empty pattern, or **Edit a copy** to start from an exercise. Choose 1, 2, or 4 bars. Tap cells to cycle rest → hit → accent. The sixteenth-note grid scrolls horizontally on narrow screens. Tap an instrument name to audition its sound; Preview plays your draft.
+Use **Create groove** for an empty pattern, or **Edit a copy** to start from an exercise. Choose one to four bars when starting from scratch. Rhythms captured from the pad retain all the selected bars and can be trimmed in the editor. Tap cells to cycle rest → hit → accent. The sixteenth-note grid scrolls horizontally on narrow screens. Tap an instrument name to audition its sound; Preview plays your draft.
 
 Save stores the groove in this browser's local storage. Export a backup before clearing browser data, changing browser profiles, or moving devices. Import adds grooves without replacing existing ones. Files are validated before saving and must be smaller than 1 MB.
 

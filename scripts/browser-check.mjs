@@ -29,8 +29,19 @@ async function evaluate(expression) {
 const resize=(width,height=1000)=>call('browsingContext.setViewport',{context,viewport:{width,height}});
 const pause=ms=>evaluate(`(async()=>{await new Promise(r=>setTimeout(r,${ms}));return true;})()`);
 const change=(id,value,property='value')=>evaluate(`(()=>{const el=document.getElementById(${JSON.stringify(id)});el[${JSON.stringify(property)}]=${JSON.stringify(value)};el.dispatchEvent(new Event('change',{bubbles:true}));return true;})()`);
+async function reloadAtTop() {
+  await evaluate(`(()=>{history.scrollRestoration='manual';window.scrollTo(0,0);})()`);
+  await call('browsingContext.reload',{context,wait:'complete'});
+}
 async function click(selector) {
-  const point=await evaluate(`(()=>{const el=document.querySelector(${JSON.stringify(selector)});el.scrollIntoView({block:'center'});const r=el.getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)};})()`);
+  const point=await evaluate(`(async()=>{
+    const el=document.querySelector(${JSON.stringify(selector)});
+    el.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    const r=el.getBoundingClientRect();
+    return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)};
+  })()`);
+  assert.ok(point.x>=0&&point.y>=0,`Click target ${selector} is outside the viewport at ${point.x},${point.y}`);
   await call('input.performActions',{context,actions:[{type:'pointer',id:'mouse',parameters:{pointerType:'mouse'},actions:[{type:'pointerMove',...point},{type:'pointerDown',button:0},{type:'pointerUp',button:0}]}]});
 }
 async function screenshot(name) {
@@ -52,8 +63,9 @@ try {
   }
   assert.ok((await modulePath()).endsWith(`/${entry}`));
   // Only use this check with the dedicated test profile described in the README.
-  const originalStorage=await evaluate(`({grooves:localStorage.getItem('bata.grooves.v1'),locale:localStorage.getItem('bata.locale.v1')})`);
+  const originalStorage=await evaluate(`Object.fromEntries(['bata.grooves.v1','bata.locale.v1','bata.pad-mode.v1'].map(key=>[key,localStorage.getItem(key)]))`);
   await change('language','es-AR');
+  await change('pad-pattern','reading-ii-cell-b');
   assert.ok(await evaluate(`!document.getElementById('pad-screen').hidden && document.getElementById('library-screen').hidden`));
   assert.equal(await evaluate(`document.getElementById('pad-settings').textContent`),'Calibración');
   assert.equal(await evaluate(`document.getElementById('pad-feedback-title').textContent`),'Precisión rítmica');
@@ -110,7 +122,7 @@ try {
     await resize(375);await change('language','es-AR');await click('#new-groove');
     await change('groove-name','Práctica de prueba');await change('resolution','1');await change('bars','2');
     await click('.grid-bar:nth-child(2) .grid-row:last-child .cell[data-step="31"]');await click('#save');
-    await call('browsingContext.reload',{context,wait:'complete'});
+    await reloadAtTop();
     assert.equal(await evaluate('document.documentElement.lang'),'es-AR');
     await click('#custom-list button:last-child');await click('#edit');
     assert.equal(await evaluate('document.querySelectorAll(".cell").length'),96);
@@ -251,13 +263,30 @@ try {
       return Math.abs(first.right-second.left)<1&&Math.abs(first.top-second.top)<1;
     })()`));
     await screenshot('pad-free-es-AR-1280');
+    await resize(375,780);
+    await evaluate('window.scrollTo(0,0)');
+    for(const bar of [2,0,3])await click(`#pad-free-score [data-bar="${bar}"] .pad-select-measure`);
+    assert.equal(await evaluate(`document.getElementById('pad-free-selection').textContent`),'3 compases seleccionados');
+    await screenshot('pad-free-selection-es-AR-375');
+    await click('#pad-free-save');
+    await change('pad-save-name','Tres compases del pad');
+    await click('#pad-save-form [type="submit"]');
+    assert.equal(await evaluate(`document.getElementById('pad-save-dialog').open`),false);
     await click('#pad-connect');
+    await reloadAtTop();
+    assert.equal(await evaluate(`document.getElementById('pad-pattern').value`),'free');
+    await click('#library-link');await pause(60);
+    await click('#custom-list button:last-child');
+    assert.equal(await evaluate(`document.getElementById('pattern-name').textContent`),'Tres compases del pad');
+    assert.equal(await evaluate(`document.querySelectorAll('.notation-bar').length`),3);
+    await click('#reading-ii-cells button:first-child');
+    assert.equal(await evaluate(`document.querySelectorAll('.notation-bar').length`),1);
     assert.deepEqual(errors,[]);results.errors=errors;
     await writeFile('test-results/browser/results.json',JSON.stringify(results,null,2));
     console.log('PASS: responsive layouts, real Web Audio signal, custom editor, pad scoring, results, and hit playback.');
     console.log('Screenshots and results: test-results/browser/');
   } finally {
-    await evaluate(`(()=>{for(const [key,value] of Object.entries(${JSON.stringify(originalStorage)})){const name=key==='grooves'?'bata.grooves.v1':'bata.locale.v1';if(value===null)localStorage.removeItem(name);else localStorage.setItem(name,value);}return true;})()`);
+    await evaluate(`(()=>{for(const [key,value] of Object.entries(${JSON.stringify(originalStorage)})){if(value===null)localStorage.removeItem(key);else localStorage.setItem(key,value);}return true;})()`);
     await call('browsingContext.close',{context});
   }
 } finally {

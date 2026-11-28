@@ -78,7 +78,7 @@ test('all ten transcriptions match the kick placements on the supplied sheet',()
     assert.ok(renderBar(p).includes('<svg'));
   });
 });
-test('Lectura II has all six four-bar snare rhythms with the printed note values',()=>{
+test('Lectura II has all six one-bar snare rhythms with the printed note values',()=>{
   const expected = [
     [[0,2,3,4,6,7,8,10,11,12,14,15],[25,25,25,25]],
     [[0,1,2,4,5,6,8,9,10,12,13,14],[25,25,25,25]],
@@ -91,7 +91,7 @@ test('Lectura II has all six four-bar snare rhythms with the printed note values
   assert.equal(patterns.length,expected.length);
   patterns.forEach((pattern,i)=>{
     const [hits,beams]=expected[i];
-    assert.equal(pattern.bars,4);
+    assert.equal(pattern.bars,1);
     assert.doesNotThrow(()=>validatePattern(pattern));
     for(let bar=0;bar<pattern.bars;bar++) {
       const events=Array.from({length:16},(_,step)=>stepEvents(pattern,bar*16+step,{metronome:false}));
@@ -109,7 +109,9 @@ test('imports round-trip accents and four-bar sixteenths; reject malformed patte
   pattern.tracks.kick[63]=2;pattern.tracks.snare[1]=1;
   const [restored]=readCollection(JSON.stringify({version:1,patterns:[pattern]}));
   assert.deepEqual(restored.tracks,pattern.tracks);
-  for(const invalid of [null,{}, {...pattern,name:''},{...pattern,bpm:0},{...pattern,bars:3},{...pattern,tracks:{kick:[1]}}])assert.throws(()=>validatePattern(invalid));
+  const threeBars={...pattern,bars:3,tracks:Object.fromEntries(Object.entries(pattern.tracks).map(([name,steps])=>[name,steps.slice(0,48)]))};
+  assert.equal(validatePattern(threeBars).bars,3);
+  for(const invalid of [null,{}, {...pattern,name:''},{...pattern,bpm:0},{...pattern,bars:0},{...pattern,bars:1.5},{...pattern,bars:3},{...pattern,tracks:{kick:[1]}}])assert.throws(()=>validatePattern(invalid));
   pattern.tracks.kick[0]=3;assert.throws(()=>validatePattern(pattern));
   assert.throws(()=>readCollection('{"version":2,"patterns":[]}'));
   for(const invalid of ['null','{}','[]','{"version":1,"patterns":[]}'])assert.throws(()=>readCollection(invalid),/version 1/);

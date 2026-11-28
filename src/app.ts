@@ -8,7 +8,7 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getEl
 const input = (id: string) => $<HTMLInputElement>(id);
 const button = (id: string) => $<HTMLButtonElement>(id);
 const player = new DrumPlayer();
-const pad = new PadPractice(player);
+const pad = new PadPractice(player, groove=>saveGroove({...groove,id:uid()}));
 const showingPad = () => !$('pad-screen').hidden;
 const storageKey = 'bata.grooves.v1';
 let custom: Pattern[] = [], selected = EXERCISES[0], draft: Pattern | null = null;
@@ -47,6 +47,12 @@ const uid = () => `custom-${crypto.randomUUID?.() ?? Array.from(crypto.getRandom
 function saveCollection(patterns: Pattern[]) {
   localStorage.setItem(storageKey,JSON.stringify({version:1,patterns}));
   custom=patterns; renderLibrary();
+}
+function saveGroove(groove: Pick<Pattern,'id'|'name'|'bars'|'bpm'|'tracks'>) {
+  const pattern=validatePattern(groove);
+  saveCollection([...custom.filter(p=>p.id!==pattern.id),pattern]);
+  select(pattern);
+  message('status.saved');
 }
 function renderLibrary() {
   for(const [id,patterns] of exerciseLists) {
@@ -186,7 +192,13 @@ function openEditor(blank=false) {
     delete draft.letter;delete draft.readingII;
   }
   input('groove-name').value=draft.name;
-  $<HTMLSelectElement>('bars').value=String(draft.bars);
+  const bars=$<HTMLSelectElement>('bars');
+  bars.replaceChildren(...Array.from({length:Math.max(4,draft.bars)},(_,index)=>{
+    const option=document.createElement('option');
+    option.value=option.textContent=String(index+1);
+    return option;
+  }));
+  bars.value=String(draft.bars);
   resolution=INSTRUMENTS.some(t=>draft!.tracks[t].some((v,i)=>i%2&&v))?1:2;
   $<HTMLSelectElement>('resolution').value=String(resolution);
   $('delete').hidden=!custom.some(p=>p.id===draft!.id); $('editor').hidden=false;
@@ -240,8 +252,7 @@ button('clear').onclick=()=>{if(!draft)return;stop();for(const t of INSTRUMENTS)
 button('save').onclick=()=>{
   if(!draft)return;
   try {
-    const pattern=validatePattern({...draft,name:input('groove-name').value,bpm:player.bpm});
-    const next=custom.filter(p=>p.id!==pattern.id);next.push(pattern);saveCollection(next);select(pattern);message('status.saved');
+    saveGroove({...draft,name:input('groove-name').value,bpm:player.bpm});
   }catch(error){failure(error);}
 };
 button('delete').onclick=()=>{if(draft&&confirm(t('confirm.delete',{name:draft.name}))){try{saveCollection(custom.filter(p=>p.id!==draft!.id));select(EXERCISES[0]);message('status.deleted');}catch(error){failure(error);}}};

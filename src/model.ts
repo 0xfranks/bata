@@ -27,14 +27,13 @@ const rhythmCells = {
 function readingIIExercise(kind: 'cell' | 'combination', label: string, beats: (keyof typeof rhythmCells)[]): Pattern {
   const cells = beats.join(' ');
   const bar = beats.flatMap(cell => rhythmCells[cell]);
-  const bars = 4;
   return {
     id: `reading-ii-${kind}-${label.toLowerCase()}`,
     name: en[`readingII.${kind}.name`].replace('{label}',label),
     description: en[`readingII.${kind}.description`].replace('{label}',label).replace('{cells}',cells),
     readingII: {kind,label,cells},
-    bars, bpm: 80,
-    tracks: {hihat:Array(bars*16).fill(0),snare:Array.from({length:bars},()=>bar).flat(),kick:Array(bars*16).fill(0)},
+    bars: 1, bpm: 80,
+    tracks: {hihat:Array(16).fill(0),snare:bar,kick:Array(16).fill(0)},
   };
 }
 export const READING_II_CELLS = (['B','C','D'] as const).map(cell =>
@@ -49,7 +48,7 @@ export function clone<T>(value: T): T { return JSON.parse(JSON.stringify(value))
 export function validatePattern(input: unknown): Pattern {
   const value = input as Partial<Pattern> | null;
   if (!value || typeof value !== 'object' || typeof value.name !== 'string' || !value.name.trim() || value.name.length > 80) throw new LocalizedError('error.name');
-  if (![1,2,4].includes(value.bars as number)) throw new LocalizedError('error.bars');
+  if (typeof value.bars !== 'number' || !Number.isSafeInteger(value.bars) || value.bars < 1) throw new LocalizedError('error.bars');
   if (!Number.isInteger(value.bpm) || value.bpm! < 30 || value.bpm! > 240) throw new LocalizedError('error.tempo');
   for (const track of INSTRUMENTS) {
     const steps = value.tracks?.[track];

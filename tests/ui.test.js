@@ -119,6 +119,67 @@ test('free mode writes on a blank sheet and follows only measures with hits',asy
   }
 });
 
+test('selected free bars save as an editable groove at the take tempo and the last pad mode survives reload',async()=>{
+  const {dom,byId,change,boot}=setup();
+  const {start,outputTime}=DrumPlayer.prototype;
+  let audioTime=1,nextFrame;
+  const measureButton=index=>byId('pad-free-score').querySelector(`[data-bar="${index}"] button`);
+  try {
+    dom.reconfigure({url:'http://localhost:8000/#pad'});
+    globalThis.requestAnimationFrame=callback=>{nextFrame=callback;};
+    DrumPlayer.prototype.start=async function(){this.startTime=1;this.running=true;return true;};
+    DrumPlayer.prototype.outputTime=()=>audioTime;
+    await boot();
+    byId('pad-pattern').value='reading-ii-combination-2';change('pad-pattern');
+    await boot();
+    assert.equal(byId('pad-pattern').value,'reading-ii-combination-2');
+    byId('pad-pattern').value='free';change('pad-pattern');
+    byId('pad-bpm').value='120';change('pad-bpm');
+    byId('pad-start').click();await settle();
+    for(let bar=0;bar<4;bar++){
+      audioTime=1+bar*2+(bar+1)*.125;
+      nextFrame();byId('pad-test').click();
+    }
+    assert.equal(measureButton(0).hidden,true);
+    byId('pad-free-stop').click();
+    assert.equal(measureButton(4).hidden,true);
+    assert.equal(byId('pad-free-save').disabled,true);
+    for(const index of [2,0,3])measureButton(index).click();
+    assert.equal(measureButton(2).getAttribute('aria-pressed'),'true');
+    assert.equal(byId('pad-free-selection').textContent,'3 bars selected');
+    byId('pad-bpm').value='95';change('pad-bpm');
+    byId('pad-free-save').click();
+    assert.equal(byId('pad-save-dialog').open,true);
+    const submit=()=>byId('pad-save-form').dispatchEvent(new dom.window.Event('submit',{cancelable:true}));
+    byId('pad-save-name').value='   ';submit();
+    assert.equal(byId('pad-save-error').hidden,false);
+    byId('pad-save-name').value='Three from the pad';submit();
+    assert.equal(byId('pad-save-dialog').open,false);
+    assert.equal(byId('pad-free-selection').textContent,'Groove saved in the Library.');
+    const [pattern]=JSON.parse(localStorage.getItem('bata.grooves.v1')).patterns;
+    assert.equal(pattern.bars,3);
+    assert.equal(pattern.bpm,120);
+    assert.deepEqual(pattern.tracks.snare.flatMap((note,i)=>note?[i]:[]),[1,19,36]);
+    assert.ok(pattern.tracks.hihat.every(note=>note===0));
+    assert.ok(pattern.tracks.kick.every(note=>note===0));
+    await boot();
+    assert.equal(byId('pad-pattern').value,'free');
+    assert.equal(byId('pad-free-score').hidden,false);
+    assert.equal(byId('custom-list').firstElementChild.textContent,'Three from the pad');
+    dom.reconfigure({url:'http://localhost:8000/'});
+    dom.window.dispatchEvent(new dom.window.HashChangeEvent('hashchange'));
+    byId('custom-list').firstElementChild.click();
+    assert.equal(document.querySelectorAll('.notation-bar').length,3);
+    byId('edit').click();
+    assert.equal(byId('bars').value,'3');
+    assert.equal(document.querySelectorAll('#step-grid .grid-bar').length,3);
+  }finally{
+    DrumPlayer.prototype.start=start;
+    DrumPlayer.prototype.outputTime=outputTime;
+    dom.window.close();
+  }
+});
+
 test('the pad screen reads split serial packets and shares a scored performance between both views',async()=>{
   const {dom,byId,change,boot}=setup();
   const {start,outputTime,replayHits}=DrumPlayer.prototype;
@@ -136,6 +197,7 @@ test('the pad screen reads split serial packets and shares a scored performance 
     globalThis.requestAnimationFrame=callback=>{nextFrame=callback;};
     DrumPlayer.prototype.start=async function(pattern,countIn){
       assert.equal(pattern.id,'reading-ii-combination-3');
+      assert.equal(pattern.bars,4);
       assert.equal(countIn,true);
       assert.equal(this.metronome,true);
       assert.equal(this.drums,false);
@@ -308,7 +370,7 @@ test('Lectura II is in the exercise navigation and its grooves can be saved as c
     byId('language').value='es-AR';change('language');
     assert.equal(byId('pattern-name').textContent,'Combinación 3');
     assert.match(byId('pattern-description').textContent,/B C D A/);
-    assert.equal(document.querySelectorAll('.notation-bar').length,4);
+    assert.equal(document.querySelectorAll('.notation-bar').length,1);
     assert.equal(byId('edit').textContent,'Editar una copia');
     byId('edit').click();
     assert.equal(byId('resolution').value,'1');

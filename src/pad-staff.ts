@@ -1,5 +1,6 @@
 import {renderBar, staffStepX, staffWidth} from './notation.js';
 import type {FreePadTake} from './pad-session.js';
+import {t} from './i18n.js';
 
 const svgNamespace = 'http://www.w3.org/2000/svg';
 const emptyMeasure = Array<number>(16).fill(0);
@@ -23,6 +24,7 @@ export function positionPlayhead(score: HTMLElement, step: number, active: boole
 
 interface SheetMeasure {
   element: HTMLElement;
+  button: HTMLButtonElement;
   counts?: readonly number[];
   open?: boolean;
 }
@@ -30,19 +32,38 @@ interface SheetMeasure {
 export class FreePadSheet {
   private staves: SheetMeasure[] = [];
   private active?: HTMLElement;
+  private selectable = 0;
+  private selected = new Set<number>();
+  private anchor?: number;
 
-  constructor(private sheet: HTMLElement) {}
+  constructor(private sheet: HTMLElement, private onSelect: () => void) {}
+
+  selectedBars() {
+    return [...this.selected].sort((a,b)=>a-b);
+  }
+
+  clearSelection() {
+    this.selected.clear();
+    this.anchor = undefined;
+    this.paintSelection();
+  }
 
   render(take: FreePadTake | undefined, live: boolean, {follow=false, relabel=false} = {}) {
     const measures = take?.measures(live) ?? [];
     const activeIndex = live ? measures.length - 1 : -1;
+    this.selectable = live ? 0 : measures.length;
     // Leave unmarked staves ahead of the playhead and extend the sheet by a row.
     const length = Math.max(6, Math.ceil((measures.length+1)/2)*2);
     while (this.staves.length < length) {
       const element = document.createElement('div');
       element.className = 'pad-score pad-sheet-measure';
-      element.dataset.bar = String(this.staves.length);
-      this.staves.push({element});
+      const index = this.staves.length;
+      element.dataset.bar = String(index);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'pad-select-measure';
+      button.onclick = event => this.select(index, event.shiftKey);
+      this.staves.push({element,button});
       this.sheet.append(element);
     }
     while (this.staves.length > length) this.staves.pop()!.element.remove();
@@ -53,7 +74,10 @@ export class FreePadSheet {
       stave.counts = counts;
       stave.open = open;
       this.draw(stave.element, counts, index+1, open);
+      stave.button.setAttribute('aria-label', t('pad.selectMeasure',{bar:index+1}));
+      stave.element.append(stave.button);
     }
+    this.paintSelection();
     const next = this.staves[activeIndex]?.element;
     if (this.active && this.active !== next) positionPlayhead(this.active, 0, false, true);
     if (follow && next && this.active !== next) next.scrollIntoView({block:'nearest', inline:'nearest'});
@@ -62,6 +86,30 @@ export class FreePadSheet {
 
   movePlayhead(step: number) {
     if (this.active) positionPlayhead(this.active, step, true, true);
+  }
+
+  private select(index: number, range: boolean) {
+    if (index >= this.selectable) return;
+    if (range && this.anchor !== undefined) {
+      const first = Math.min(this.anchor,index);
+      const last = Math.max(this.anchor,index);
+      for (let bar=first; bar<=last; bar++) this.selected.add(bar);
+    } else {
+      if (this.selected.has(index)) this.selected.delete(index);
+      else this.selected.add(index);
+      this.anchor = index;
+    }
+    this.paintSelection();
+    this.onSelect();
+  }
+
+  private paintSelection() {
+    for (const [index, {button,element}] of this.staves.entries()) {
+      const selected = index < this.selectable && this.selected.has(index);
+      button.hidden = index >= this.selectable;
+      button.setAttribute('aria-pressed',String(selected));
+      element.classList.toggle('is-selected',selected);
+    }
   }
 
   private draw(element: HTMLElement, counts: readonly number[], measure: number, open: boolean) {
