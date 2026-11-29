@@ -283,11 +283,11 @@ test('the pad screen reads split serial packets and shares a scored performance 
   }
 });
 
-test('calibration suggests a correction for USB hits and the tempo slider updates immediately',async()=>{
+test('calibration uses extra clicks until the player stops hitting and the tempo slider updates immediately',async()=>{
   const {dom,byId,change,boot}=setup();
   const {start,outputTime}=DrumPlayer.prototype;
   const originalClock=PadClock.prototype.time;
-  let serial,audioTime=1,nextFrame;
+  let serial,audioTime=1,nextFrame,padPlayer;
   const readable=new ReadableStream({start(controller){serial=controller;}});
   const encoder=new TextEncoder();
   const send=step=>serial.enqueue(encoder.encode(`1,791,${1000+step*750}\n`));
@@ -297,7 +297,7 @@ test('calibration suggests a correction for USB hits and the tempo slider update
   try {
     PadClock.prototype.time=(_,received)=>received;
     globalThis.requestAnimationFrame=callback=>{nextFrame=callback;};
-    DrumPlayer.prototype.start=async function(){this.startTime=1;this.running=true;return true;};
+    DrumPlayer.prototype.start=async function(){padPlayer=this;this.startTime=1;this.running=true;return true;};
     DrumPlayer.prototype.outputTime=()=>audioTime;
     dom.reconfigure({url:'http://localhost:8000/#pad'});
     await boot();
@@ -322,20 +322,32 @@ test('calibration suggests a correction for USB hits and the tempo slider update
     byId('pad-settings').click();
     byId('pad-correction').value='20';change('pad-correction');
     byId('pad-calibrate').click();await settle();
+    assert.equal(padPlayer.loop,true,'the click track can play beyond the minimum');
     for(let beat=0;beat<8;beat++) {
       audioTime=4+beat*.75+.060;
       send(beat);await settle();
     }
-    audioTime=10.1;nextFrame();
-    assert.match(byId('pad-calibration-status').textContent,/Suggested correction: \+60 ms/);
+    audioTime=10.5;nextFrame();
+    assert.match(byId('pad-calibration-status').textContent,/8 \/ 8.*Keep playing/);
+    assert.equal(byId('pad-use-calibration').hidden,true,'one missed click does not stop calibration');
+    for(let beat=9;beat<18;beat++) {
+      audioTime=4+beat*.75+.090;
+      send(beat);await settle();nextFrame();
+    }
+    assert.match(byId('pad-calibration-status').textContent,/17 \/ 18.*Keep playing/);
+    audioTime=18.51;nextFrame();
+    assert.equal(padPlayer.running,true);
+    audioTime=18.53;nextFrame();
+    assert.equal(padPlayer.running,false);
+    assert.match(byId('pad-calibration-status').textContent,/Suggested correction: \+90 ms.*17 \/ 18/);
     assert.equal(byId('pad-correction').value,'20','suggestions require applying');
     byId('pad-use-calibration').click();
-    assert.equal(localStorage.getItem('bata.pad-correction.v1'),'60');
+    assert.equal(localStorage.getItem('bata.pad-correction.v1'),'90');
     byId('pad-settings-close').click();
     audioTime=1;
     byId('pad-start').click();await settle();
-    audioTime=4.06;send(10);await settle();
-    assert.equal(byId('pad-onTime').textContent,'1','the USB hit is corrected by 60 ms');
+    audioTime=4.09;send(18);await settle();
+    assert.equal(byId('pad-onTime').textContent,'1','the USB hit is corrected by 90 ms');
     audioTime=4.435;byId('pad-test').click();
     assert.equal(byId('pad-offTime').textContent,'1','keyboard hits keep their original timing');
     byId('pad-connect').click();await settle();

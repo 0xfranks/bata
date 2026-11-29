@@ -52,7 +52,7 @@ The browser remembers your last Pad Arduino practice selection. Choose **Modo li
 
 Upload [bata-arduino.ino](assets/bata-arduino/bata-arduino.ino) to the pad. It sends the pad ID, peak intensity, and hit onset in CSV at 115200 baud, preceded by a line with the 10 ms peak window and 30 ms minimum hit interval. Use **Conectar Arduino** in desktop Chrome or Edge on localhost or HTTPS. Close the Arduino IDE Serial Monitor if it has the port open. Use Space or **Golpe de prueba** to try the exercise with the keyboard.
 
-**Ajustes de calibración** lets you enter a USB correction or estimate one by hitting the pad along with eight metronome clicks. The estimate combines the timing of your hits with the delays in the setup. Apply it only if you want to shift how Arduino hits are judged. Your choice is saved in this browser.
+**Ajustes de calibración** lets you enter a USB correction or estimate one by hitting the pad along with at least eight metronome clicks. You can keep playing for more samples. After the minimum, two clicks in a row without a hit end the test. The estimate combines the timing of your hits with the delays in the setup. Apply it to shift how Arduino hits are judged. Your choice is saved in this browser.
 
 When the exercise finishes, **Resultados** shows timing totals and a breakdown by bar. **Escuchar mis golpes** plays the snare sample at the detected times, including extra hits. You can reopen the most recent completed take during the same visit.
 

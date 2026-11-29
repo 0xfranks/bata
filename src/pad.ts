@@ -4,7 +4,7 @@ import {READING_II_CELLS, READING_II_COMBINATIONS, type Pattern} from './model.j
 import {renderBar} from './notation.js';
 import {FreePadTake, PadSession, type Grade} from './pad-session.js';
 import {FreePadSheet, positionPlayhead, repeatMark} from './pad-staff.js';
-import {CALIBRATION_BEATS, CALIBRATION_BPM, MAX_CORRECTION_MS, PadCalibration, SERIAL_GRACE_MS} from './pad-timing.js';
+import {CALIBRATION_BPM, MAX_CORRECTION_MS, PadCalibration, SERIAL_GRACE_MS} from './pad-timing.js';
 import {browserSerial, DEFAULT_PAD_TIMING, openPad, PadClock} from './serial.js';
 
 const guidedBars = 4;
@@ -93,7 +93,12 @@ export class PadPractice {
     control('pad-settings').onclick = () => dialog('pad-settings-dialog').showModal();
     control('pad-settings-close').onclick = () => dialog('pad-settings-dialog').close();
     dialog('pad-settings-dialog').onclose = () => { if (this.calibration) this.stop(); };
-    control('pad-calibrate').onclick = () => this.calibration ? this.stop() : void this.start(true);
+    control('pad-calibrate').onclick = () => {
+      const run = this.calibration;
+      if (!run) void this.start(true);
+      else if (this.playing && this.elapsed() >= run.minimumDuration) this.finishCalibration(run);
+      else this.stop();
+    };
     control('pad-use-calibration').onclick = () => {
       if (this.suggestion === undefined) return;
       this.saveCorrection(this.suggestion);
@@ -220,13 +225,12 @@ export class PadPractice {
     this.player.drums = false;
     this.player.metronome = true;
     this.player.setMetronomeMuted(!calibrating && !metronomeInput().checked);
-    this.player.loop = free;
+    this.player.loop = free || calibrating;
     if (calibrating) this.setCalibrationStatus('pad.loading');
     else this.setPosition('pad.loading');
     this.renderControls();
     try {
-      const pattern = calibrating ? {...this.pattern, bars: CALIBRATION_BEATS / 4} : this.pattern;
-      const started = await this.player.start(pattern, !free);
+      const started = await this.player.start(this.pattern, !free);
       if (!started || token !== this.generation) return;
       if (free) this.freeTake = new FreePadTake(this.player.bpm);
       else if (!calibrating) this.session = new PadSession(this.pattern.tracks.snare, this.player.bpm);
@@ -447,18 +451,24 @@ export class PadPractice {
   }
 
   private calibrationFrame(run: PadCalibration, elapsed: number) {
-    const params = {count: run.count, total: CALIBRATION_BEATS};
-    if (elapsed >= run.duration + SERIAL_GRACE_MS) {
-      this.stop();
-      const result = run.result;
-      this.suggestion = result?.correction;
-      if (result) this.setCalibrationStatus('pad.calibrationResult', {...params, offset: signed(result.correction), variation: result.variation});
-      else this.setCalibrationStatus('pad.calibrationFew', params);
+    this.player.currentEvent();
+    if (run.isComplete(elapsed)) {
+      this.finishCalibration(run);
     } else if (elapsed < 0) {
       this.setCalibrationStatus('pad.count', {beat: Math.max(1, Math.floor(elapsed / run.beatMs) + 5)});
     } else {
-      this.setCalibrationStatus('pad.calibrationCount', params);
+      const status = elapsed >= run.minimumDuration ? 'pad.calibrationContinue' : 'pad.calibrationCount';
+      this.setCalibrationStatus(status, {count: run.count, total: run.total});
     }
+  }
+
+  private finishCalibration(run: PadCalibration) {
+    this.stop();
+    const result = run.result;
+    const params = {count: run.count, total: run.total};
+    this.suggestion = result?.correction;
+    if (result) this.setCalibrationStatus('pad.calibrationResult', {...params, offset: signed(result.correction), variation: result.variation});
+    else this.setCalibrationStatus('pad.calibrationFew', params);
   }
 
   private setCalibrationStatus(key: MessageKey, params?: TranslationParams) {

@@ -22,6 +22,18 @@ test('calibration needs six distinct clicks and resists isolated timing errors',
   assert.deepEqual(calibration.result,{correction:60,variation:2});
 });
 
+test('calibration runs for at least eight beats and waits through two missed clicks',()=>{
+  const calibration=new PadCalibration();
+  assert.equal(calibration.isComplete(5999),false,'silence cannot end the run before eight beats');
+  assert.equal(calibration.isComplete(6000),true);
+  for(let beat=0;beat<8;beat++) calibration.strike(beat*750+60);
+  calibration.strike(6350);
+  assert.equal(calibration.count,8,'an off-beat hit does not extend the run');
+  assert.equal(calibration.isComplete(7019),false,'waits for late hits and USB delivery');
+  assert.equal(calibration.isComplete(7020),true);
+  assert.equal(calibration.total,8,'the two silent clicks are excluded from the result');
+});
+
 test('pad scoring matches each target once and leaves a grace period for serial delivery',()=>{
   const practice=new PadSession([1,0,1,1,1,0,0,0],120);
   assert.equal(practice.strike(-250),undefined,'warm-up hits do not count');
