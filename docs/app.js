@@ -1,6 +1,6 @@
 /* Bata — carta. Cuatro vistas sobre una sola partitura. */
-import { systemSVG, emptyBar } from './notation.js?v=7';
-import { piezas, groovePropio, guardarGroove, borrarGroove } from './data.js?v=7';
+import { systemSVG, emptyBar } from './notation.js?v=8';
+import { piezas, groovePropio, guardarGroove, borrarGroove } from './data.js?v=8';
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, html) => {
@@ -190,14 +190,17 @@ async function tocar() {
     moverCursor(paso >= 0 && paso < fin ? paso : -1);
     if (S.playing) raf = requestAnimationFrame(ui);
   };
-  timer = setInterval(schedule, 25);
-  schedule();
+  const seguro = () => { try { schedule(); } catch { /* si el audio falla, el watchdog cierra la toma */ } };
+  timer = setInterval(seguro, 25);
+  seguro();
+  clearTimeout(window.__fin);
+  window.__fin = setTimeout(terminar, fin * dur * 1000 + 400);
   ui();
   pintarTransporte();
 }
 
 function terminar() {
-  clearInterval(timer); cancelAnimationFrame(raf);
+  clearInterval(timer); cancelAnimationFrame(raf); clearTimeout(window.__fin);
   S.playing = false;
   moverCursor(-1);
   pintarTransporte();
@@ -224,7 +227,8 @@ function pintarJuicio(ms) {
   if (!j) return;
   const abs = Math.abs(ms);
   const palabra = abs <= 35 ? 'En tiempo' : ms < 0 ? 'Adelantado' : 'Atrasado';
-  j.innerHTML = `<b>${palabra}</b><span>${ms > 0 ? '+' : '−'}${Math.abs(ms)} ms</span>`;
+  const signo = ms > 0 ? '+' : ms < 0 ? '−' : '';
+  j.innerHTML = `<b>${palabra}</b><span>${signo}${Math.abs(ms)} ms</span>`;
 }
 
 function cerrarToma() {
