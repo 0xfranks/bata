@@ -1,6 +1,6 @@
 /* Bata — carta. Cuatro vistas sobre una sola partitura. */
-import { systemSVG, emptyBar } from './notation.js?v=5';
-import { piezas, groovePropio, guardarGroove, borrarGroove } from './data.js?v=5';
+import { systemSVG, emptyBar } from './notation.js?v=6';
+import { piezas, groovePropio, guardarGroove, borrarGroove } from './data.js?v=6';
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, html) => {
@@ -395,7 +395,7 @@ function pintarTransporte() {
       <button class="texto" data-guardar>Guardar</button>
       <button class="texto" data-ir="partitura">Partitura</button>`;
   } else if (v === 'tocar') {
-    t.innerHTML = `<button id="stop" class="bloque">Detener</button>
+    t.innerHTML = `<button id="${S.playing ? 'stop' : 'play'}" class="bloque">${S.playing ? 'Detener' : 'Empezar'}</button>
       <span class="marca-pie">${S.bpm} BPM</span>
       <span class="teclas">h · j · k</span>
       <button class="texto" data-ir="partitura">Partitura</button>`;

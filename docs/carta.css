@@ -232,6 +232,6 @@ body {
 
 /* en pantalla grande la app se lee como una hoja, no como una web estirada */
 @media (min-width: 700px) {
-  body { background: #f1f0e9; }
+  body { background: #eceae1; }
   #app { background: var(--ground); border-inline: 1px solid var(--rule); min-height: 100dvh; }
 }
