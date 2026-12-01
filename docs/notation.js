@@ -7,8 +7,8 @@ const SOFT = '#5a5f66';
 const RED = '#c8322b';
 
 const GAP = 7;
-const Y0 = 34;
-const H = 96;
+const Y0 = 32;
+const H = 72;
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const line = (x1, y1, x2, y2, stroke = INK, w = 0.9) =>

@@ -1,6 +1,6 @@
 /* Bata — carta. Cuatro vistas sobre una sola partitura. */
-import { systemSVG, emptyBar } from './notation.js?v=4';
-import { piezas, groovePropio, guardarGroove, borrarGroove } from './data.js?v=4';
+import { systemSVG, emptyBar } from './notation.js?v=5';
+import { piezas, groovePropio, guardarGroove, borrarGroove } from './data.js?v=5';
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, html) => {
@@ -214,7 +214,7 @@ function golpear(inst) {
   const esperado = g * dur;
   const ms = Math.round((t - esperado) * 1000);
   S.hits.push({ g, ms, inst, at: t });
-  ponerMarca({ g, label: `${ms > 0 ? '+' : ms < 0 ? '−' : ''}${Math.abs(ms)}` });
+  ponerMarca({ g });
   pintarJuicio(ms);
 }
 

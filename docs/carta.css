@@ -59,12 +59,12 @@ body {
   padding: 10px 20px 22px;
   scroll-behavior: smooth;
 }
-.sys { position: relative; margin: 0 0 10px; }
+.sys { position: relative; margin: 0 0 5px; }
 .sys .sys-svg { display: block; width: 100%; height: auto; }
 .cursor {
   position: absolute;
-  top: 16%;
-  height: 68%;
+  top: 19%;
+  height: 62%;
   width: 1.5px;
   background: var(--red);
   transform: translateX(-1px);
@@ -73,7 +73,7 @@ body {
 .marks { position: absolute; inset: 0; pointer-events: none; }
 .mark {
   position: absolute;
-  top: 17%;
+  top: 15px;
   width: 1.4px;
   height: 5px;
   background: var(--red);
@@ -91,7 +91,7 @@ body {
 }
 .ring {
   position: absolute;
-  top: 21%;
+  top: 13px;
   width: 12px; height: 12px;
   margin-left: -6px;
   border: 1.1px solid var(--red);
