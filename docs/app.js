@@ -1,6 +1,6 @@
 /* Bata — carta. Cuatro vistas sobre una sola partitura. */
-import { systemSVG, emptyBar } from './notation.js?v=6';
-import { piezas, groovePropio, guardarGroove, borrarGroove } from './data.js?v=6';
+import { systemSVG, emptyBar } from './notation.js?v=7';
+import { piezas, groovePropio, guardarGroove, borrarGroove } from './data.js?v=7';
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, html) => {
@@ -39,7 +39,7 @@ async function audio() {
       } catch { buf[n] = null; }
     }));
   }
-  if (ctx.state === 'suspended') await ctx.resume();
+  try { if (ctx.state === 'suspended') await ctx.resume(); } catch { /* seguimos sin audio */ }
   return ctx;
 }
 
@@ -66,7 +66,7 @@ function sound(inst, when) {
 /* --- partitura ---------------------------------------------------------- */
 function barsDe(vista) {
   const base = S.vista === 'editar' ? S.edit : S.pieza.bars;
-  const total = vista === 'partitura' ? 16 : vista === 'tocar' ? 8 : base.length * 2;
+  const total = vista === 'partitura' ? 16 : vista === 'tocar' ? 4 : base.length * 2;
   const out = [];
   for (let i = 0; i < total; i++) out.push(base[i % base.length]);
   return out;
@@ -150,14 +150,18 @@ function programa() {
       b[inst].forEach((on, st) => { if (on) notas.push({ g: bi * 16 + st, inst }); });
     }
   });
+  notas.sort((x, y) => x.g - y.g);
   return notas;
 }
 
 async function tocar() {
-  const a = await audio();
   S.hits = [];
   S.playing = true;
   S.toma = null;
+  pintarTransporte();
+  let a = null;
+  try { a = await audio(); } catch { a = null; }
+  if (!a) { S.playing = false; pintarTransporte(); return; }
   startAt = a.currentTime + 0.12;
   lastStep = -1;
   const dur = 60 / S.bpm / 4;
@@ -171,10 +175,7 @@ async function tocar() {
       const paso = lastStep + 1;
       const when = startAt + paso * dur;
       if (when > hasta) break;
-      for (const n of notas) {
-        if (n.g === paso) sound(n.inst, when);
-        else if (n.g > paso) break;
-      }
+      for (const n of notas) if (n.g === paso) sound(n.inst, when);
       if (paso % 4 === 0) blip(when, 1800, 0.02, 0.12);
       lastStep = paso;
     }
