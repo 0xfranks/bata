@@ -316,7 +316,6 @@ function pintarEditor(host) {
 
 /* --- vistas ------------------------------------------------------------- */
 function pintar() {
-  $('#vista').textContent = '';
   const app = $('#app');
   app.dataset.vista = S.vista;
 
