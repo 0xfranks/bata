@@ -7,8 +7,8 @@ const SOFT = '#5a5f66';
 const RED = '#c8322b';
 
 const GAP = 7;
-const Y0 = 40;
-const H = 104;
+const Y0 = 34;
+const H = 96;
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const line = (x1, y1, x2, y2, stroke = INK, w = 0.9) =>
@@ -24,8 +24,8 @@ function clef(x, g = GAP) {
 
 function timesig(x, g = GAP) {
   const size = g * 1.5;
-  return `<text x="${x}" y="${(Y0 + g * 1.9).toFixed(2)}" font-size="${size}" fill="${INK}" text-anchor="middle">4</text>` +
-    `<text x="${x}" y="${(Y0 + g * 3.9).toFixed(2)}" font-size="${size}" fill="${INK}" text-anchor="middle">4</text>`;
+  return `<text aria-hidden="true" x="${x}" y="${(Y0 + g * 1.9).toFixed(2)}" font-size="${size}" fill="${INK}" text-anchor="middle">4</text>` +
+    `<text aria-hidden="true" x="${x}" y="${(Y0 + g * 3.9).toFixed(2)}" font-size="${size}" fill="${INK}" text-anchor="middle">4</text>`;
 }
 
 function hat(x, g = GAP, color = INK) {

@@ -56,10 +56,10 @@ body {
 .partitura {
   flex: 1 1 auto;
   overflow-y: auto;
-  padding: 10px 20px 12px;
+  padding: 10px 20px 22px;
   scroll-behavior: smooth;
 }
-.sys { position: relative; margin: 0 0 14px; }
+.sys { position: relative; margin: 0 0 10px; }
 .sys .sys-svg { display: block; width: 100%; height: auto; }
 .cursor {
   position: absolute;
@@ -228,4 +228,10 @@ body {
 .acciones-resultado button {
   font: inherit; color: inherit; background: none; border: 0; padding: 0;
   cursor: pointer; font-size: 12.5px; text-decoration: underline;
+}
+
+/* en pantalla grande la app se lee como una hoja, no como una web estirada */
+@media (min-width: 700px) {
+  body { background: #f1f0e9; }
+  #app { background: var(--ground); border-inline: 1px solid var(--rule); min-height: 100dvh; }
 }
