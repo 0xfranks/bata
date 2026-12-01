@@ -1,6 +1,6 @@
 /* Bata — carta. Cuatro vistas sobre una sola partitura. */
-import { systemSVG, emptyBar } from './notation.js';
-import { piezas, groovePropio, guardarGroove, borrarGroove } from './data.js';
+import { systemSVG, emptyBar } from './notation.js?v=4';
+import { piezas, groovePropio, guardarGroove, borrarGroove } from './data.js?v=4';
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, html) => {

@@ -1,6 +1,6 @@
 /* Los datos son los del proyecto: diez patrones de bombo para Lectura I,
    celdas rítmicas para Lectura II, y los grooves propios del usuario. */
-import { patternBars, emptyBar } from './notation.js';
+import { patternBars, emptyBar } from './notation.js?v=4';
 
 export const KICKS = [
   [0, 8], [0, 8], [0, 2], [0, 4], [0, 6],
