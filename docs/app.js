@@ -1,6 +1,6 @@
 /* Bata — carta. Cuatro vistas sobre una sola partitura. */
-import { systemSVG, emptyBar } from './notation.js?v=9';
-import { piezas, groovePropio, guardarGroove, borrarGroove } from './data.js?v=9';
+import { systemSVG, emptyBar } from './notation.js?v=10';
+import { piezas, groovePropio, guardarGroove, borrarGroove } from './data.js?v=10';
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, html) => {
@@ -243,7 +243,7 @@ function cerrarToma() {
   for (const n of notas) {
     const cerca = S.hits
       .map((h, i) => ({ ...h, i }))
-      .filter((h) => h.inst === n.inst && !usados.has(h.i))
+      .filter((h) => !usados.has(h.i))
       .sort((a, b) => Math.abs(a.g - n.g) - Math.abs(b.g - n.g))[0];
     const bar = Math.floor(n.g / 16);
     const acc = porCompas.get(bar) || { ok: 0, mal: 0, ms: [] };
