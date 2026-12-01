@@ -1,6 +1,6 @@
 /* Bata — carta. Cuatro vistas sobre una sola partitura. */
-import { systemSVG, emptyBar } from './notation.js?v=10';
-import { piezas, groovePropio, guardarGroove, borrarGroove } from './data.js?v=10';
+import { systemSVG, emptyBar } from './notation.js?v=11';
+import { piezas, groovePropio, guardarGroove, borrarGroove } from './data.js?v=11';
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, html) => {
@@ -335,7 +335,15 @@ function pintar() {
     $('#meta').textContent = `${bars.length} compases · 4/4 · ${S.bpm} BPM`;
     pintarPartitura($('#score'), bars);
     if (S.vista === 'tocar') {
-      $('#juicio').innerHTML = '<b>Escuchando</b><span>tocá con h, j, k</span>';
+      $('#juicio').innerHTML = '<b>Escuchando</b><span>tocá el pad o usá h, j, k</span>';
+      const pad = el('div', 'pad');
+      [['hat', 'hi-hat'], ['snare', 'tambor'], ['kick', 'bombo']].forEach(([inst, nombre]) => {
+        const b = el('button', 'golpe', nombre);
+        b.dataset.inst = inst;
+        b.addEventListener('pointerdown', (ev) => { ev.preventDefault(); golpear(inst); });
+        pad.appendChild(b);
+      });
+      $('#score').appendChild(pad);
     }
   }
   pintarTransporte();

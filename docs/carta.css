@@ -235,3 +235,22 @@ body {
   body { background: #eceae1; }
   #app { background: var(--ground); border-inline: 1px solid var(--rule); min-height: 100dvh; }
 }
+
+/* pad de tres golpes, solo en la vista de tocar */
+.pad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 4px 20px 0;
+}
+.golpe {
+  font: inherit;
+  font-size: 13px;
+  padding: 14px 0;
+  border: 1px solid var(--rule);
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.golpe:active { background: var(--ink); color: var(--ground); }
