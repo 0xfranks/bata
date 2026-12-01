@@ -1,6 +1,6 @@
 /* Bata — carta. Cuatro vistas sobre una sola partitura. */
-import { systemSVG, emptyBar } from './notation.js?v=11';
-import { piezas, groovePropio, guardarGroove, borrarGroove } from './data.js?v=11';
+import { systemSVG, emptyBar } from './notation.js?v=12';
+import { piezas, groovePropio, guardarGroove, borrarGroove } from './data.js?v=12';
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, html) => {
@@ -271,7 +271,14 @@ function cerrarToma() {
     mediana, err, duracion: notas.length * dur, porCompas, hits: [...S.hits],
   };
   S.vista = 'resultado';
-  pintar();
+  window.bata = () => ({
+  vista: S.vista, playing: S.playing, bpm: S.bpm, hits: S.hits.length,
+  ctx: !!ctx, estado: ctx ? ctx.state : null,
+  t: ctx && startAt ? +(ctx.currentTime - startAt).toFixed(2) : null,
+  pasos: totalPasos(), dur: +(60 / S.bpm / 4).toFixed(3),
+});
+
+pintar();
 }
 
 function escuchar() {
