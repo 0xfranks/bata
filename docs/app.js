@@ -1,6 +1,6 @@
 /* Bata — carta. Cuatro vistas sobre una sola partitura. */
-import { systemSVG, emptyBar } from './notation.js?v=8';
-import { piezas, groovePropio, guardarGroove, borrarGroove } from './data.js?v=8';
+import { systemSVG, emptyBar } from './notation.js?v=9';
+import { piezas, groovePropio, guardarGroove, borrarGroove } from './data.js?v=9';
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, html) => {
@@ -29,17 +29,18 @@ let ctx = null;
 const buf = {};
 let startAt = 0, lastStep = -1, timer = null, raf = null;
 
-async function audio() {
+function asegurarAudio() {
   if (!ctx) {
-    ctx = new (window.AudioContext || window.webkitAudioContext)();
-    await Promise.all(['hihat', 'snare', 'kick'].map(async (n) => {
-      try {
-        const r = await fetch(`./sounds/${n}.wav`);
-        buf[n] = await ctx.decodeAudioData(await r.arrayBuffer());
-      } catch { buf[n] = null; }
-    }));
+    try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { return null; }
+    for (const n of ['hihat', 'snare', 'kick']) {
+      fetch(`./sounds/${n}.wav`)
+        .then((r) => r.arrayBuffer())
+        .then((b) => ctx.decodeAudioData(b))
+        .then((d) => { buf[n] = d; })
+        .catch(() => { buf[n] = null; });
+    }
   }
-  try { if (ctx.state === 'suspended') await ctx.resume(); } catch { /* seguimos sin audio */ }
+  try { if (ctx.state === 'suspended') ctx.resume(); } catch { /* seguimos sin audio */ }
   return ctx;
 }
 
@@ -154,14 +155,13 @@ function programa() {
   return notas;
 }
 
-async function tocar() {
+function tocar() {
   S.hits = [];
   S.playing = true;
   S.toma = null;
-  pintarTransporte();
-  let a = null;
-  try { a = await audio(); } catch { a = null; }
+  const a = asegurarAudio();
   if (!a) { S.playing = false; pintarTransporte(); return; }
+  pintarTransporte();
   startAt = a.currentTime + 0.12;
   lastStep = -1;
   const dur = 60 / S.bpm / 4;
@@ -276,11 +276,10 @@ function cerrarToma() {
 
 function escuchar() {
   if (!S.toma) return;
-  audio().then(() => {
-    const t0 = ctx.currentTime + 0.15;
-    const dur = 60 / S.bpm / 4;
-    for (const h of S.toma.hits) blip(t0 + h.g * dur, h.ms < 0 ? 660 : 990, 0.05, 0.35);
-  });
+  if (!asegurarAudio()) return;
+  const t0 = ctx.currentTime + 0.15;
+  const dur = 60 / S.bpm / 4;
+  for (const h of S.toma.hits) blip(t0 + h.g * dur, h.ms < 0 ? 660 : 990, 0.05, 0.35);
 }
 
 /* --- edición ------------------------------------------------------------ */
