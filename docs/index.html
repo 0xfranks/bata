@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#fbfaf7">
+  <meta name="description" content="Bata: leer una partitura de batería, tocarla y editarla en el mismo lugar.">
+  <title>Bata · carta</title>
+  <link rel="stylesheet" href="./carta.css">
+</head>
+<body>
+  <main id="app" data-vista="partitura">
+    <header class="cabecera">
+      <h1 id="titulo">Groove propio</h1>
+      <p id="meta">2 compases · 4/4 · 92 BPM</p>
+    </header>
+    <div class="regla-progreso" aria-hidden="true"><i></i></div>
+
+    <section id="score" class="partitura" aria-label="Partitura"></section>
+    <div id="juicio" class="juicio" aria-live="polite"></div>
+
+    <footer id="transporte" class="transporte"></footer>
+  </main>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
